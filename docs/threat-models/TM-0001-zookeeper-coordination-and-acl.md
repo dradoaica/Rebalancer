@@ -133,7 +133,7 @@ matters most, because its data holds the assignment table.
   Rebalancer does not log `authData`.
 - Risk: **Medium** without transport encryption.
 
-**Revision 4 (6.1, ADR-0042; draft for review, not accepted):** the ZooKeeper client library as a dependency risk.
+**Revision 4 (6.1, ADR-0042; accepted by dradoaica, 2026-11-28):** the ZooKeeper client library as a dependency risk.
 
 - **The transport is an unmaintained library.** `ZooKeeperNetEx` 3.4.12.4 (sessions, watches, ACLs, digest auth) has
   had no commit since 2020-02 and no release since 2019-10; a connection-loss fix (#54) waits unmerged, and the NuGet
@@ -189,14 +189,14 @@ matters most, because its data holds the assignment table.
   - **The library does not secure or check the operator-created `resources` znode,** which holds the assignment
     table. A deployment can enable ACLs and still have world-writable assignments.
   - **No per-node identity or audit trail** within a resource group.
-  - **The client library has no maintainer** (D3, revision 4): proposed as Medium, to be accepted by the service
-    owner; the controls detect a problem, they do not fix the library.
+  - **The client library has no maintainer** (D3, revision 4): accepted as Medium by the service owner; the controls
+    detect a problem, they do not fix the library.
 - Follow-ups of revision 1, both decided and implemented:
   1. Warn when `{group}/resources` or the group node is open although credentials are configured: ADR-0010 (2.1.0).
   2. Credentials or an explicit ACL by default: ADR-0011 (deprecation 2.2.0, removal 3.0.0).
 - Decision: revision 1 accepted by dradoaica (maintainer, service owner and security / architecture reviewer) on
   2026-10-18. Revision 2 accepted by dradoaica (in session 2026-10-19; also recorded in
-  commit `e868155` of 2026-10-18).
+  commit `e868155` of 2026-10-18). Revision 4 accepted by dradoaica (in session 2026-11-28).
 
 ## Dependencies and follow-ups
 
@@ -220,8 +220,8 @@ matters most, because its data holds the assignment table.
 | Security / architecture (revision 2) | dradoaica | 2026-10-19 |
 | Service owner (revision 3)           | dradoaica | 2026-10-19 |
 | Security / architecture (revision 3) | dradoaica | 2026-10-19 |
-| Service owner (revision 4)           |           |            |
-| Security / architecture (revision 4) |           |            |
+| Service owner (revision 4)           | dradoaica | 2026-11-28 |
+| Security / architecture (revision 4) | dradoaica | 2026-11-28 |
 
 ## Sources
 

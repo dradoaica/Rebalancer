@@ -94,7 +94,7 @@ test project is added.
 
 | Threat model                                                       | Status                                              | Scope                                  |
 |--------------------------------------------------------------------|-----------------------------------------------------|----------------------------------------|
-| [TM-0001](threat-models/TM-0001-zookeeper-coordination-and-acl.md) | **Accepted** revisions 1–3; revision 4 (ADR-0042) draft | ZooKeeper coordination and ACLs        |
+| [TM-0001](threat-models/TM-0001-zookeeper-coordination-and-acl.md) | **Accepted** revisions 1–4 (revision 4: ADR-0042)       | ZooKeeper coordination and ACLs        |
 | [TM-0002](threat-models/TM-0002-sql-server-coordination.md)        | **Accepted** revisions 1–3; revision 4 (2026-11-01) | SQL Server coordination (`RBR` schema) |
 | [TM-0003](threat-models/TM-0003-redis-coordination.md)             | **Accepted** revisions 1–7 (7: 2026-11-02)          | Redis coordination (`RBR` keys)        |
 | [TM-0004](threat-models/TM-0004-postgresql-coordination.md)        | **Accepted** revisions 1–2                          | PostgreSQL coordination (`rbr` schema) |
