@@ -80,7 +80,7 @@ test project is added.
 | [CR-0015](change-records/CR-0015-release-5-2-0.md)                              | **Implemented** (5.2.0, `ecb4270`); [release notes](release-notes/5.2.0.md)                                                       | ADR-0034 (5.x step), ADR-0035, ADR-0036, PRB-0009                                                               |
 | [CR-0016](change-records/CR-0016-release-6-0-0.md)                              | **Implemented** (6.0.0, `a02798e`); [release notes](release-notes/6.0.0.md), [migration guide](release-notes/migrating-to-6.0.md) | ADR-0034 (6.0 step), ADR-0037, TM-0003 rev 7, PRB-0009                                                          |
 | [CR-0017](change-records/CR-0017-release-6-1-0.md)                              | **Implemented** (6.1.0, `d604416`); [release notes](release-notes/6.1.0.md)                                                                        | ADR-0038, ADR-0039, ADR-0040, ADR-0041, ADR-0042, PRB-0010, PRB-0011, TM-0001 rev 4                             |
-| [CR-0018](change-records/CR-0018-release-7-0-0.md) | **Approved** (7.0.0, `agent/v7.0`); [release notes](release-notes/7.0.0.md), [migration guide](release-notes/migrating-to-7.0.md) | ADR-0044, ADR-0045, ADR-0046, ADR-0047, ADR-0048, PRB-0013, TM-0003 rev 8 |
+| [CR-0018](change-records/CR-0018-release-7-0-0.md) | **Implemented** (7.0.0, `dd2015d`); [release notes](release-notes/7.0.0.md), [migration guide](release-notes/migrating-to-7.0.md) | ADR-0044, ADR-0045, ADR-0046, ADR-0047, ADR-0048, PRB-0013, TM-0003 rev 8 |
 
 ### Problem records
 
@@ -98,7 +98,7 @@ test project is added.
 | [PRB-0010](problem-records/PRB-0010-handlers-start-after-the-error-path-stopped-them.md)  | Closed (6.1.0)                                   | Error path stops handlers before the role task ends (SQL Server, PostgreSQL, Redis): `ErrorPathStopOrderTests`                                               |
 | [PRB-0011](problem-records/PRB-0011-rebalance-waits-at-least-five-seconds.md)             | Closed (6.1.0)                                   | Fixed 5 s stop-barrier poll: `BarrierPollIntervalTests`                                                                                                      |
 | [PRB-0012](problem-records/PRB-0012-slow-follower-activation-passes-the-stop-barrier.md)  | Closed (6.1.0)                                   | A follower slow to record Active passes the stop barrier (SQL Server, PostgreSQL, Redis): `SlowActivationBarrierTests`                                       |
-| [PRB-0013](problem-records/PRB-0013-resource-names-with-commas-are-split.md) | Root cause identified (fixed for 7.0.0, CR-0018) | Resource names with commas split by the SQL Server / PostgreSQL client records: `ResourceListTextTests`, `*ResourceNameTests` |
+| [PRB-0013](problem-records/PRB-0013-resource-names-with-commas-are-split.md) | **Closed** (7.0.0, CR-0018) | Resource names with commas split by the SQL Server / PostgreSQL client records: `ResourceListTextTests`, `*ResourceNameTests` |
 
 ### Threat models
 

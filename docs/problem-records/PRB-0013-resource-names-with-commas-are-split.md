@@ -1,10 +1,10 @@
 ---
 id: PRB-0013
-status: Root cause identified
-date: 2026-11-28
+status: Closed
+date: 2026-11-29
 opened: 2026-11-28
 owner: "dradoaica"
-approved-by: [ ]            # closure review; set by a human only
+approved-by: [ "dradoaica" ]            # closure review; set by a human only (dradoaica, in session 2026-11-29)
 severity: "High"            # raised from Medium by dradoaica (in session 2026-11-28): a split name can be processed by two nodes
 depends-on: [ "ADR-0029", "ADR-0030", "ADR-0048" ]
 ---
@@ -34,6 +34,8 @@ one. Redis stores the list as JSON and is not affected; nor is a coordinator's o
 | 2026-11-28 | Found while researching ADR-0048 (`string.Join(",", …)` and `Split(',')` in both client services)         |
 | 2026-11-28 | `SqlServerResourceNameTests`, `PostgreSqlResourceNameTests` on 6.1's code: "a node holds a name the group does not have: orders \| us" |
 | 2026-11-28 | Fix on branch `agent/v7.0` (not released); the same tests pass                                           |
+| 2026-11-28 | Severity raised from Medium to High by dradoaica after the independent review of CR-0018 (finding 2)      |
+| 2026-11-28 | Released in 7.0.0 (`dd2015d`, release `v7.0.0`)                                                          |
 
 ## Evidence
 
@@ -57,7 +59,7 @@ and nothing escaped or rejected one.
 | Action                                                                                                                       | Owner     | Status                      |
 |------------------------------------------------------------------------------------------------------------------------------|-----------|-----------------------------|
 | `ResourceListText` writes 6.x's comma form when no name has a comma, a JSON array of strings otherwise, and reads both        | dradoaica | Done (`agent/v7.0`, 7.0.0)  |
-| Release in 7.0.0 with its change record                                                                                      | dradoaica | Open (CR-0018)              |
+| Release in 7.0.0 with its change record                                                                                      | dradoaica | Done (7.0.0, CR-0018)       |
 
 Why this form: a list without commas is written byte for byte as 6.x writes it, so 6.1 nodes in a mixed SQL Server
 group (ADR-0048 keeps those possible) read it unchanged; only a list with a comma, which 6.x already could not read,
@@ -82,9 +84,9 @@ Until 7.0: avoid commas in resource names on SQL Server and PostgreSQL.
 
 ## Closure
 
-- **Closed:** {set when released}
-- **Resolution summary:** {…}
-- **Preventive action verification:** {…}
+- **Closed:** 2026-11-29, closure reviewed and approved by dradoaica, with the agent-governance N/A as drafted; fixed in 7.0.0 (CR-0018).
+- **Resolution summary:** the SQL Server and PostgreSQL client services joined a node's resource list with commas and split it on commas, so a name with a comma reached its node as fragments: availability of that resource, and two nodes processing one resource when a fragment is another resource's name. Since 7.0.0, `ResourceListText` writes 6.x's comma form when no name has a comma (so mixed 6.1 / 7.0 groups keep working) and a JSON array of strings otherwise, and reads both. In a mixed group, names with a comma or starting with `[` stay unsafe until every node runs 7.0 (release notes, migration guide).
+- **Preventive action verification:** `ResourceListTextTests` (round trips of awkward names, 6.x compatibility) and `SqlServerResourceNameTests` / `PostgreSqlResourceNameTests` (fail on 6.1's code, pass on 7.0) ran in "Tests" on `dd2015d` and in the release run. Agent governance: N/A for the defect (found by reading the code). For dradoaica to decide at this review: the first version of this record stated an impact ("not safety") without evidence, which the independent review refuted, as it did PRB-0012's "no safety effect" claim in 6.1; both were caught by an existing control (the pre-MR independent review), so no rule is proposed here.
 
 ## Sources
 

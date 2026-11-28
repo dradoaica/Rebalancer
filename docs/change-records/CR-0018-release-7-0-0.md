@@ -1,7 +1,7 @@
 ---
 id: CR-0018
-status: Approved
-date: 2026-11-28
+status: Implemented
+date: 2026-11-29
 owner: "dradoaica"
 approved-by: [ "dradoaica" ]            # set by a human only (dradoaica, in session 2026-11-28; reconfirmed after the independent review, 2026-11-28)
 risk: "High"
@@ -132,8 +132,16 @@ Releases 7.0.0 of all eight packages, a major release. Removed: the providers' b
 
 ## Post-implementation
 
-- **Actual outcome:** {after the release}
+- **Actual outcome (2026-11-28 UTC):**
+    - dradoaica squash-merged `agent/v7.0` into `main` as `dd2015d` (its tree identical to the branch's final commit `c643c2d`, no CI-skip marker) and pushed it. The push started "Tests" only; no "Release Packages" run (ADR-0041).
+    - "Tests" on `dd2015d` succeeded, 21:53:55–22:15:35 UTC (https://github.com/dradoaica/Rebalancer/actions/runs/46193903763): unit tests 171/171, "No vulnerable packages.", integration tests without ZooKeeper 126/126 in 19.6 min; `zookeeper-smoke` 18/18 in 52.1 s (optional on pushes).
+    - dradoaica published the GitHub release `v7.0.0` on `dd2015d9ee403e14e5baffa0e8f1165ef6812864`, 22:33:32 UTC (https://github.com/dradoaica/Rebalancer/releases/tag/v7.0.0), with the full SHA. "Release Packages" ran on the `release` event (https://github.com/dradoaica/Rebalancer/actions/runs/46197258126), 22:33:34–22:54:48 UTC: `version` (tag matches 7.0.0), `tests / tests` (unit 171/171, "No vulnerable packages.", integration 126/126 in 18.9 min), `tests / zookeeper-smoke` (18/18 in 45.5 s, required), then `release` pushed all eight packages at 7.0.0: `Rebalancer.Core`, `Rebalancer.LeaseCoordination`, `Rebalancer.SqlServer`, `Rebalancer.PostgreSql`, `Rebalancer.Redis`, `Rebalancer.ZooKeeper`, `Rebalancer.Extensions.DependencyInjection`, `Rebalancer.Extensions.Diagnostics.HealthChecks`. The feed lists 7.0.0, 6.1.0 and 6.0.0 for each; nothing was deleted (Rollback plan).
+    - Both validation checks are met.
+- **Known risks:** the mixed Redis group (by design, documented first in the migration guide); custom `IZooKeeperService` / `IClientService` implementations get nullable warnings. The ZooKeeper smoke failure dradoaica had accepted as a risk was explained and fixed before the merge (a test race, also in 6.1.0).
+- **Deviations:** from ADR-0048, the parameters follow the name columns' type (`NameColumns`), chosen by dradoaica after the independent review (finding 3); recorded under Decisions taken during the change.
 - **Follow-ups:** PRB-0013 closes with this release.
+    - PRB-0013 closure review (dradoaica): done, closed 2026-11-29 (`140e903`).
+    - `zookeeper-smoke` required on pushes too (ADR-0041: after three green runs in a row): green on the 6.1.0 push and release, the 7.0.0 push and release: done in `a954ebc` (ADR-0041).
 
 ## Sources
 

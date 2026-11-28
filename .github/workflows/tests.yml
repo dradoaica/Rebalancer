@@ -56,12 +56,11 @@ jobs:
           --logger "console;verbosity=normal"
           -- xUnit.MaxParallelThreads=3
 
-  # ADR-0041 / ADR-0042: the short ZooKeeper classes (18 tests, about 45 s locally) on the README's ensemble. Optional on
-  # pull requests and pushes until three runs in a row pass (then remove continue-on-error); required for a release
+  # ADR-0041 / ADR-0042: the short ZooKeeper classes (18 tests, about 45 s locally) on the README's ensemble. Required
+  # since 7.0.0, after four green runs in a row (the 6.1.0 and 7.0.0 pushes and releases, CR-0018)
   zookeeper-smoke:
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    continue-on-error: ${{ github.event_name == 'pull_request' || github.event_name == 'push' }}
     steps:
       - name: Checkout Code
         uses: actions/checkout@v6
