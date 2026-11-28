@@ -203,6 +203,10 @@ this for you.
   `rebalancer_node` ([`db/sqlserver/RebalancerLeastPrivilege.sql`](db/sqlserver/RebalancerLeastPrivilege.sql)). A
   resource's group and name together must fit in 900 bytes, the limit of the table's key: SQL Server rejects a longer
   `RBR.Resources` row ([PRB-0008](docs/problem-records/PRB-0008-resource-key-can-exceed-sql-server-index-limit.md)).
+  Group and resource names must use only characters of the columns' code page (code page 1252 with the default collation
+  `SQL_Latin1_General_CP1_CI_AS`): SQL Server stores any other character as `?`, so a queue named `队列-1` is assigned as
+  `??-1`, and names that differ only in such characters collide. 7.0 is planned to store names as `NVARCHAR`
+  ([ADR-0048](docs/adrs/0048-unicode-group-and-resource-names-on-sql-server.md), proposed).
 - **PostgreSQL:** create the schema from [`db/postgresql/`](db/postgresql/) (the same three scripts as for SQL Server)
   and make the nodes' logins members of the role `rebalancer_node`
   ([`db/postgresql/RebalancerLeastPrivilege.sql`](db/postgresql/RebalancerLeastPrivilege.sql)); groups and resources
