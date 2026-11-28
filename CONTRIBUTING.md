@@ -55,8 +55,11 @@ publishes a GitHub release whose tag is `v<Version>` of `src/Directory.Build.pro
 every job of `tests.yml` (the ZooKeeper smoke run included) for that tag, and only then packs and pushes:
 
 ```shell
-gh release create v6.1.0 --target <commit> --title 6.1.0 --notes-file docs/release-notes/6.1.0.md
+gh release create v6.1.0 --target "$(git rev-parse origin/main)" --title 6.1.0 --notes-file docs/release-notes/6.1.0.md
 ```
+
+`--target` takes a branch name or a full 40-character commit SHA; GitHub rejects a short SHA ("tag_name is not a valid
+tag", HTTP 422, as at the 6.1.0 release).
 
 A release created by a workflow with the default `GITHUB_TOKEN` triggers no workflow; to publish an existing tag again
 (e.g. after a failed push), run the workflow by hand with that tag.

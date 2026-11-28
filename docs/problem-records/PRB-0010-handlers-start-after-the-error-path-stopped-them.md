@@ -1,10 +1,10 @@
 ---
 id: PRB-0010
-status: Root cause identified
+status: Closed
 date: 2026-11-28
 opened: 2026-11-28
 owner: "dradoaica"
-approved-by: [ ]            # closure review; set by a human only
+approved-by: [ "dradoaica" ]            # closure review; set by a human only (dradoaica, in session 2026-11-28)
 severity: "Medium"
 depends-on: [ "ADR-0021", "ADR-0029", "PRB-0005" ]
 ---
@@ -37,6 +37,7 @@ and a follower stops its handlers only when its record is `Active`.
 | 2026-11-28 | Found by reading `LeaseCoordinatedProvider` during the 6.0.0 review                                |
 | 2026-11-28 | Reproduced by `ErrorPathStopOrderTests` on 6.0.0: events `stop, start:r1` (expected `start, stop`) |
 | 2026-11-28 | Fix on branch `agent/v6.1` (not released); the same test passes; CR-0017 drafted for 6.1.0         |
+| 2026-11-28 | Released in 6.1.0 (`d604416`, release `v6.1.0`); closed                                            |
 
 ## Evidence
 
@@ -65,7 +66,7 @@ node `Active` and invoking the start handlers. The clean stop path (cancellation
 |-----------------------------------------------------------------------------------------------------------------|-----------|----------------------------|
 | The client loop waits for both tasks to end before any handler is stopped (`WhenEndedAsync`)                    | dradoaica | Done (`agent/v6.1`, 6.1.0) |
 | One place stops the handlers: `Roles/LocalActivity.cs` (`Stop`, `StopIfAssigned`, `KeepAliveOrReRegisterAsync`) | dradoaica | Done (`agent/v6.1`, 6.1.0) |
-| Release in 6.1.0 with its change record                                                                         | dradoaica | Open (CR-0017, Approved)      |
+| Release in 6.1.0 with its change record                                                                         | dradoaica | Done (6.1.0, CR-0017)      |
 
 ## Preventive measures
 
@@ -84,9 +85,15 @@ Until 6.1.0: stop and restart the process after `OnAborted` instead of relying o
 
 ## Closure
 
-- **Closed:** {set when released}
-- **Resolution summary:** {…}
-- **Preventive action verification:** {…}
+- **Closed:** 2026-11-28, closure reviewed and approved by dradoaica; fixed in 6.1.0 (CR-0017).
+- **Resolution summary:** the error path stopped the handlers without waiting for the role task, which could still be
+  starting them, so they kept running after the error. The error path now waits for the role task before it stops the
+  handlers; the independent review of the fix found it also waited for the leadership task, whose lease calls take no
+  token and could delay the stop while no keep-alive was sent, and it now waits for the role task only. One
+  `LocalActivity` stops the handlers on every path (seven copies before).
+- **Preventive action verification:** `ErrorPathStopOrderTests` (both cases) fail without the fixes and pass with
+  them; they ran in "Tests" on `d604416` and in the release run of `v6.1.0` (unit 147/147). Agent governance: N/A, as
+  recorded above; the independent review that found the second issue is part of the pre-MR gate already.
 
 ## Sources
 

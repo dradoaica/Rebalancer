@@ -4,7 +4,8 @@ name: Release Packages
 # its tag), after the tag is checked against the version and every suite of tests.yml passes for that tag. A push to
 # main publishes nothing. The release event is not subject to [skip ci], which GitHub applies to push and
 # pull_request only. A release created with the default GITHUB_TOKEN triggers no workflow: a person creates it, e.g.
-#   gh release create v6.1.0 --target <commit> --title 6.1.0 --notes-file docs/release-notes/6.1.0.md
+#   gh release create v6.1.0 --target <full commit SHA or branch> --title 6.1.0 --notes-file docs/release-notes/6.1.0.md
+# (a short SHA is rejected by GitHub with HTTP 422)
 on:
   release:
     types:

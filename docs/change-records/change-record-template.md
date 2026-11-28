@@ -54,7 +54,7 @@ depends-on: [ ]             # identifiers, e.g., [ADR-0003, US-0012, TM-0002]
 1. {Step}
 2. {Step}
 3. {For a release (ADR-0041): publish the GitHub release `v<Version>` for the approved commit, e.g.
-   `gh release create v<Version> --target <commit> --notes-file docs/release-notes/<Version>.md`; `release.yml`
+   `gh release create v<Version> --target <full 40-character SHA or branch> --notes-file docs/release-notes/<Version>.md`; `release.yml`
    checks the tag, runs every suite of `tests.yml` and publishes. A push to `main` publishes nothing.}
 
 ## Validation plan

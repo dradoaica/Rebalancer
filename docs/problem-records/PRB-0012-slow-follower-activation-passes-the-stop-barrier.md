@@ -1,10 +1,10 @@
 ---
 id: PRB-0012
-status: Root cause identified
+status: Closed
 date: 2026-11-28
 opened: 2026-11-28
 owner: "dradoaica"
-approved-by: [ ]            # closure review; set by a human only
+approved-by: [ "dradoaica" ]            # closure review; set by a human only (dradoaica, in session 2026-11-28)
 severity: "Medium"
 depends-on: [ "ADR-0021", "ADR-0029", "PRB-0011" ]
 ---
@@ -36,6 +36,7 @@ nothing, so both nodes process them until the next rebalance.
 | 2026-11-28 | Independent review of the 6.1 branch, finding 2: reproduced with in-memory fakes                     |
 | 2026-11-28 | `SlowActivationBarrierTests` on the 6.1 branch: "follower started r3 while coordinator processes it" |
 | 2026-11-28 | dradoaica chose the fix (option 1 of three, in session); fix on `agent/v6.1`, the same test passes   |
+| 2026-11-28 | Released in 6.1.0 (`d604416`, release `v6.1.0`); closed                                              |
 
 ## Evidence
 
@@ -60,7 +61,7 @@ The fixed 5 s wait before the first check hid this for any stall shorter than 5 
 | Action                                                                                                                                                                                                                                 | Owner     | Status                     |
 |----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|-----------|----------------------------|
 | The barrier counts a client as stopped only when it is `Waiting` **and** its last keep-alive is later than the store's time read right after the stop was recorded: that node began a tick after the stop, so its earlier tick is over | dradoaica | Done (`agent/v6.1`, 6.1.0) |
-| Release in 6.1.0 with its change record                                                                                                                                                                                                | dradoaica | Open (CR-0017, Approved)      |
+| Release in 6.1.0 with its change record                                                                                                                                                                                                | dradoaica | Done (6.1.0, CR-0017)      |
 
 Why it holds on each backend: a node's ticks run one after another, and the keep-alive is the first statement of a
 tick, stamped with the store's clock (SQL Server `GETUTCDATE()`, PostgreSQL `clock_timestamp()`, Redis `TIME`), the
@@ -88,9 +89,19 @@ Until 6.1.0 (6.0 and earlier): keep pauses below 5 s, as the lease guidance alre
 
 ## Closure
 
-- **Closed:** {set when released}
-- **Resolution summary:** {…}
-- **Preventive action verification:** {…}
+- **Closed:** 2026-11-28, closure reviewed and approved by dradoaica; fixed in 6.1.0 (CR-0017), before it was ever
+  released in its widened form.
+- **Resolution summary:** the stop barrier took a `Waiting` record as proof of a stop, although a follower's tick reads
+  its grant and records `Active` later. The barrier now counts a client as stopped only with a keep-alive stamped
+  after the stop was recorded, by the store's clock; `IClientService` states the two guarantees this needs, and the
+  coordinator warns when `TimeNow` is unset. dradoaica accepted the residual risks of a custom `IClientService` that
+  breaks that contract and of an unverified SQL Server deadlock between keep-alive and expiry (CR-0017, Known risks).
+- **Preventive action verification:** `SlowActivationBarrierTests` fails without the fix and passes with it; the
+  coordinator tests' fakes model ticking followers; all ran in "Tests" on `d604416` and in the release run. Mixed
+  6.0 / 6.1 groups on both SQL Server table shapes: no resource held twice in eight runs (CR-0017). Agent governance:
+  N/A, with this rationale: the defect came from the PRB-0011 fix and an unsupported "no safety effect" claim by the
+  agent that wrote it; the pre-MR gate's independent review, an existing control, found it before the merge, so no
+  rule is missing. dradoaica may decide otherwise at the closure review.
 
 ## Sources
 

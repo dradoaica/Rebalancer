@@ -1,6 +1,6 @@
 ---
 id: CR-0017
-status: Approved
+status: Implemented
 date: 2026-11-28
 owner: "dradoaica"
 approved-by: [ "dradoaica" ]            # set by a human only (dradoaica, in session 2026-11-28)
@@ -222,7 +222,36 @@ review finding among them is reported to dradoaica before the merge, not release
 
 ## Post-implementation
 
-{Filled in after the release.}
+- **Actual outcome (2026-11-28 UTC):**
+  - dradoaica squash-merged `agent/v6.1` into `main` as `d604416` (its tree identical to the branch's final commit
+    `637c241`, no CI-skip marker) and pushed it. The push started "Tests" only; no "Release Packages" run (ADR-0041).
+  - "Tests" on `d604416` succeeded, 14:12:21–14:33:14 UTC
+    (https://github.com/dradoaica/Rebalancer/actions/runs/46153445092): unit tests 147/147, "No vulnerable packages.",
+    integration tests without ZooKeeper 119/119 in 19.3 min; the first `zookeeper-smoke` run on GitHub 18/18 in
+    49.9 s (job 1 min 44 s; optional on pushes).
+  - dradoaica published the GitHub release `v6.1.0` on `d604416ab7d6973b991a519c15a650157000e7b4`, 14:37:22 UTC
+    (https://github.com/dradoaica/Rebalancer/releases/tag/v6.1.0). "Release Packages" ran on the `release` event,
+    14:37:25–14:58:22 UTC (https://github.com/dradoaica/Rebalancer/actions/runs/46155614519): `version` (tag matches
+    6.1.0), `tests / tests` (unit 147/147, scan clean, integration 119/119 in 18.2 min), `tests / zookeeper-smoke`
+    (18/18 in 51.1 s, required), then `release` pushed all eight packages at 6.1.0: `Rebalancer.Core`,
+    `Rebalancer.LeaseCoordination`, `Rebalancer.SqlServer`, `Rebalancer.PostgreSql`, `Rebalancer.Redis`,
+    `Rebalancer.ZooKeeper`, `Rebalancer.Extensions.DependencyInjection`, `Rebalancer.Extensions.Diagnostics.HealthChecks`.
+    The feed lists 6.1.0 and 6.0.0 for each; nothing was deleted (Rollback plan).
+  - Both validation checks are met.
+- **Known risks accepted:** dradoaica accepted both risks of "Known risks" in session on 2026-11-28: a custom
+  `IClientService` that breaks the stated contract can weaken PRB-0012; the unverified SQL Server deadlock between a
+  keep-alive and the expiry `DELETE`.
+- **Deviations:**
+  - The first `gh release create` used the short SHA `d604416` as `--target`; GitHub rejected it (HTTP 422, "tag_name
+    is not a valid tag", "target_commitish is invalid") and created nothing. Repeated with the full SHA. CONTRIBUTING.md,
+    the change-record template and `release.yml` now say a full SHA or a branch name is needed.
+- **Follow-ups:**
+  - Make `zookeeper-smoke` required (remove `continue-on-error`) after three green runs in a row; one so far on a push
+    (`46153445092`), plus the required run of the release.
+  - PRB-0010, PRB-0011, PRB-0012 closure review (dradoaica).
+  - Deferred, each needing its own decision record: nullable annotations on the public API; in 7.0, removing the
+    `RBR0038` members and `ClientState.NoProvider`, cooperative rebalancing, native Redis hash fields, Unicode
+    resource names on SQL Server.
 
 ## Sources
 

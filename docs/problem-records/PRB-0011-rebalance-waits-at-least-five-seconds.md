@@ -1,10 +1,10 @@
 ---
 id: PRB-0011
-status: Root cause identified
+status: Closed
 date: 2026-11-28
 opened: 2026-11-28
 owner: "dradoaica"
-approved-by: [ ]            # closure review; set by a human only
+approved-by: [ "dradoaica" ]            # closure review; set by a human only (dradoaica, in session 2026-11-28)
 severity: "Low"
 depends-on: [ "ADR-0022", "ADR-0029" ]
 ---
@@ -35,6 +35,7 @@ almost all of a rebalance is that wait. A group with no follower at all also wai
 | 2026-11-28 | Found by reading `Coordinator.RebalanceAsync` during the 6.0.0 review                            |
 | 2026-11-28 | `BarrierPollIntervalTests` with the 6.0.0 wait: the rebalance took 5.02 s (expected about 0.2 s) |
 | 2026-11-28 | Fix on branch `agent/v6.1` (not released); the same test passes                                  |
+| 2026-11-28 | Released in 6.1.0 (`d604416`, release `v6.1.0`); closed                                          |
 
 ## Evidence
 
@@ -56,9 +57,10 @@ its lease.
 | Action                                                                                                                  | Owner     | Status                     |
 |-------------------------------------------------------------------------------------------------------------------------|-----------|----------------------------|
 | Check the barrier once per tick interval (heartbeat / 2.5), at most every 5 s; request stop again after 60 s, as before | dradoaica | Done (`agent/v6.1`, 6.1.0) |
-| Release in 6.1.0 with its change record                                                                                 | dradoaica | Open (CR-0017, Approved)      |
+| Release in 6.1.0 with its change record                                                                                 | dradoaica | Done (6.1.0, CR-0017)      |
 
-The barrier condition is unchanged (every live record `Waiting`), so a shorter wait only changes when it is seen.
+This fix left the barrier condition unchanged (every live record `Waiting`), so a shorter wait only changed when it is
+seen; PRB-0012 later added a keep-alive after the stop to that condition.
 `docs/tlaplus/LeaderGlobalBarrier` does not model time, so the specs are unaffected. The coordinator reads the client
 records more often during a barrier (once per tick instead of once per 5 s), at the rate the followers already write.
 
@@ -76,9 +78,14 @@ None needed: the wait is bounded at 5 s per check, as before.
 
 ## Closure
 
-- **Closed:** {set when released}
-- **Resolution summary:** {…}
-- **Preventive action verification:** {…}
+- **Closed:** 2026-11-28, closure reviewed and approved by dradoaica; fixed in 6.1.0 (CR-0017).
+- **Resolution summary:** the coordinator waited a fixed 5 s before each check of its stop barrier. It now checks once
+  per tick (heartbeat / 2.5, at most 5 s); with PRB-0012's condition a rebalance whose nodes stop at once takes about
+  one tick (0.4–0.5 s with a 1 s heartbeat, mixed-group rehearsal in CR-0017). The fix's first claim of "no safety
+  effect" was wrong; the independent review found the race it widened, fixed as PRB-0012 before the release.
+- **Preventive action verification:** `BarrierPollIntervalTests` fails with the fixed wait and passes with the fix;
+  it ran in "Tests" on `d604416` and in the release run. Agent governance: N/A; the unsupported safety claim was caught
+  by the pre-MR gate's independent review, which worked as designed (see PRB-0012).
 
 ## Sources
 
