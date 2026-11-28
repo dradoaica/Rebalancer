@@ -1,7 +1,7 @@
 ---
 id: ADR-0035
-status: Accepted
-date: 2026-11-01
+status: Superseded
+date: 2026-11-28
 decides: "which checks run in CI before and besides publishing the packages"
 owner: "dradoaica"
 approved-by: [ "dradoaica" ]            # set by a human only
@@ -10,7 +10,7 @@ consulted: [ ]
 informed: [ ]
 depends-on: [ "ADR-0025", "ADR-0033" ]
 supersedes: [ ]
-superseded-by: ""
+superseded-by: "ADR-0041"            # dradoaica accepted ADR-0041 in session 2026-11-28
 ---
 
 # Tests and a dependency scan in CI
