@@ -5,7 +5,7 @@ date: 2026-10-18
 scope: "Rebalancer.ZooKeeper provider and its znodes, including its ACL and credential handling"
 owner: "dradoaica"
 approved-by: [ "dradoaica" ]
-depends-on: [ "ADR-0003", "ADR-0010", "ADR-0011", "ADR-0012", "ADR-0018", "US-0007", "CR-0001", "CR-0003", "ADR-0022", "ADR-0023", "CR-0007" ]
+depends-on: [ "ADR-0003", "ADR-0010", "ADR-0011", "ADR-0012", "ADR-0018", "US-0007", "CR-0001", "CR-0003", "ADR-0022", "ADR-0023", "CR-0007", "ADR-0041", "ADR-0042" ]
 supersedes: [ ]
 superseded-by: ""
 ---
@@ -133,6 +133,15 @@ matters most, because its data holds the assignment table.
   Rebalancer does not log `authData`.
 - Risk: **Medium** without transport encryption.
 
+**Revision 4 (6.1, ADR-0042; draft for review, not accepted):** the ZooKeeper client library as a dependency risk.
+
+- **The transport is an unmaintained library.** `ZooKeeperNetEx` 3.4.12.4 (sessions, watches, ACLs, digest auth) has
+  had no commit since 2020-02 and no release since 2019-10; a connection-loss fix (#54) waits unmerged, and the NuGet
+  assembly is an unoptimised Debug build (#53). Every other .NET ZooKeeper package wraps the same code (ADR-0042). A
+  defect or vulnerability in it has no upstream to fix it. Threat D3 below.
+- **No change to trust boundaries, assets or data flows:** the library already sat inside the process boundary in
+  revisions 1–3; this revision records the risk of relying on it and the controls ADR-0041 and ADR-0042 add.
+
 ### Denial of Service
 
 - Threat D1: delete or flood `clients`, `stopped` or barrier znodes to stall rebalancing indefinitely.
@@ -142,6 +151,15 @@ matters most, because its data holds the assignment table.
 - Mitigation (s): operator notes in `src/Rebalancer.ZooKeeper/README.md` (same credentials on every node); the
   change record requires all nodes to run the new version before ACLs are enabled.
 - Risk: **Medium** (operational).
+- Threat D3 (revision 4): a defect in the unmaintained client library (connection loss, watches, session handling)
+  stalls or aborts a group's nodes, or a vulnerability reported in it stays unpatched. The ACL and digest code paths
+  are the library's too, so a flaw there would also weaken the Spoofing and Tampering controls above.
+- Mitigation (s): ADR-0042's revisit triggers (a reported vulnerability, a smoke-run failure, a defect traced to the
+  library, .NET dropping `netstandard2.0`), each answered preferably by a fork (Apache-2.0); the dependency scan before
+  every release (ADR-0041); the ZooKeeper smoke run on every pull request (ADR-0041; 18/18 on 3.8.8 and 3.9.7 on
+  2026-11-28); the library is confined to `Zk/ZooKeeperService.cs` behind `IZooKeeperService` (ADR-0012).
+- Risk: **Medium**: no known vulnerability or open defect in this backend today, but no upstream response if one
+  appears; the time to a fix is the time to build and test a fork.
 
 ### Elevation of Privilege
 
@@ -159,6 +177,7 @@ matters most, because its data holds the assignment table.
 | Credential disclosure                           | Secret store for `authData`; transport encryption at the ensemble                             | README operator notes; deployment responsibility                                                                                        |
 | Misconfiguration DoS                            | Same credentials on every node; all-nodes-first upgrade before enabling ACLs                  | CR-0001 (Implementation plan, step 5)                                                                                                   |
 | Caller-supplied service with open ACLs (T4)     | Documented ownership of ACLs by the custom service; review before production use              | ADR-0012; `src/Rebalancer.ZooKeeper/README.md`; release notes 2.2.0                                                                     |
+| Unmaintained client library (D3, revision 4)    | Revisit triggers, fork preferred; dependency scan per release; smoke run per pull request     | ADR-0042, ADR-0041; `.github/workflows/` (once ADR-0041 is implemented)                                                                 |
 
 ## Residual risk and acceptance
 
@@ -170,6 +189,8 @@ matters most, because its data holds the assignment table.
   - **The library does not secure or check the operator-created `resources` znode,** which holds the assignment
     table. A deployment can enable ACLs and still have world-writable assignments.
   - **No per-node identity or audit trail** within a resource group.
+  - **The client library has no maintainer** (D3, revision 4): proposed as Medium, to be accepted by the service
+    owner; the controls detect a problem, they do not fix the library.
 - Follow-ups of revision 1, both decided and implemented:
   1. Warn when `{group}/resources` or the group node is open although credentials are configured: ADR-0010 (2.1.0).
   2. Credentials or an explicit ACL by default: ADR-0011 (deprecation 2.2.0, removal 3.0.0).
@@ -199,6 +220,8 @@ matters most, because its data holds the assignment table.
 | Security / architecture (revision 2) | dradoaica | 2026-10-19 |
 | Service owner (revision 3)           | dradoaica | 2026-10-19 |
 | Security / architecture (revision 3) | dradoaica | 2026-10-19 |
+| Service owner (revision 4)           |           |            |
+| Security / architecture (revision 4) |           |            |
 
 ## Sources
 
@@ -206,7 +229,9 @@ matters most, because its data holds the assignment table.
   `docs/adrs/0010-warn-on-open-operator-znodes-when-acls-are-configured.md`,
   `docs/adrs/0011-zookeeper-acls-by-default-in-next-major-version.md`,
   `docs/adrs/0012-zookeeper-provider-entry-point-for-a-custom-service.md`,
-  `docs/adrs/0018-opt-in-zookeeper-acls-in-2x.md`
+  `docs/adrs/0018-opt-in-zookeeper-acls-in-2x.md`,
+  `docs/adrs/0041-publish-on-a-github-release-after-the-integration-suites.md` (revision 4),
+  `docs/adrs/0042-zookeeper-client-library.md` (revision 4)
 - SDP: N/A
 - Related user stories: `docs/user-stories/US-0007-coordinate-via-zookeeper-with-barrier-mode.md`
 - Change records: `docs/change-records/CR-0001-coordination-safety-and-provider-ownership.md`
