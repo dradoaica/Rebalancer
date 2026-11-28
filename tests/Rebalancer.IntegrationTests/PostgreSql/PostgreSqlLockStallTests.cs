@@ -136,7 +136,7 @@ public sealed class PostgreSqlLockStallTests
             {
                 ClientId = coordinatorId,
                 ResourceGroup = group,
-                FencingToken = lease.Lease.FencingToken,
+                FencingToken = lease.Lease!.FencingToken,
             }
         );
         Assert.Equal(LeaseResult.Granted, renewal.Result);

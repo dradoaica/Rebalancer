@@ -70,6 +70,26 @@ public sealed class ClientRecordExpiryTests
         Assert.Equal((Group, self, 7, TimeSpan.FromMinutes(10)), Assert.Single(clients.ExpiryRequests));
     }
 
+    // ADR-0047 (7.0): old records are expired before the clients are read, so a client service that refuses a group
+    // because of an old record (Redis: a 6.x record never stopped) stops refusing once the retention has passed
+    [Fact]
+    public async Task TheCoordinator_ExpiresOldRecords_BeforeItReadsTheClients()
+    {
+        var clients = new RedisClients();
+        var self = Guid.NewGuid();
+        await clients.CreateClientAsync(Group, self);
+
+        await new Coordinator(
+            "redis",
+            new NullRebalancerLogger(),
+            new RedisNoResources(),
+            clients,
+            new ResourceGroupStore()
+        ).ExecuteCoordinatorRoleAsync(self, RedisEvent(7), new OnChangeActions(), CancellationToken.None);
+
+        Assert.True(clients.Log.IndexOf("expiry") >= 0 && clients.Log.IndexOf("expiry") < clients.Log.IndexOf("read"));
+    }
+
     [Fact]
     public async Task SqlServer_CoordinatorKeepsCoordinating_WhenExpiryFails()
     {
@@ -294,8 +314,11 @@ public sealed class ClientRecordExpiryTests
         public Task<Client> KeepAliveAsync(Guid clientId) =>
             clients.TryGetValue(clientId, out var c) ? Task.FromResult(c) : throw new ClientNotFoundException(clientId);
 
-        public Task<List<Client>> GetActiveClientsAsync(string resourceGroup) =>
-            Task.FromResult(new List<Client>());
+        public Task<List<Client>> GetActiveClientsAsync(string resourceGroup)
+        {
+            Log.Add("read");
+            return Task.FromResult(new List<Client>());
+        }
 
         public Task SetClientStatusAsync(Guid clientId, ClientStatus clientStatus)
         {
@@ -316,6 +339,7 @@ public sealed class ClientRecordExpiryTests
             TimeSpan retention
         )
         {
+            Log.Add("expiry");
             ExpiryRequests.Add((resourceGroup, coordinatorClientId, fencingToken, retention));
             return Task.FromResult(0);
         }

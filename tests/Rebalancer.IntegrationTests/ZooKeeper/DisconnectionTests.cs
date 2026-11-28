@@ -98,7 +98,7 @@ public sealed class DisconnectionTests : IDisposable
         }
     }
 
-    private static int Held(RebalancerClient client) => client.GetAssignedResources().Resources?.Count ?? 0;
+    private static int Held(RebalancerClient client) => client.GetAssignedResources().Resources.Count;
 
     private static async Task WaitUntilAsync(Func<bool> condition, string failure, TimeSpan timeout)
     {

@@ -24,11 +24,11 @@ public class RebalancerClient : IDisposable, IAsyncDisposable
     private readonly List<Func<CancellationToken, Task>> unassignmentHandlers = new();
 
     // telemetry (ADR-0022): set by StartAsync; unassignedSince is a Stopwatch timestamp, 0 while assigned
-    private string backend;
+    private string backend = string.Empty;
 
     // cancelled when a stop begins: tells the provider to stop, and is the assignment handlers' token (ADR-0038)
-    private CancellationTokenSource cts;
-    private string currentResourceGroup;
+    private CancellationTokenSource? cts;
+    private string currentResourceGroup = string.Empty;
 
     private bool disposed;
     private bool stopped;
@@ -66,6 +66,8 @@ public class RebalancerClient : IDisposable, IAsyncDisposable
             }
         }
 
+        // a host's own provider may implement IAsyncDisposable, though none in this solution does
+        // ReSharper disable once SuspiciousTypeConversion.Global
         if (rebalancerProvider is IAsyncDisposable asyncDisposable)
         {
             await asyncDisposable.DisposeAsync();
@@ -118,10 +120,10 @@ public class RebalancerClient : IDisposable, IAsyncDisposable
     }
 
     /// <summary>Called when a rebalancing is triggered</summary>
-    public event EventHandler OnUnassignment;
+    public event EventHandler? OnUnassignment;
 
     /// <summary>Called once the node has been assigned new resources</summary>
-    public event EventHandler<OnAssignmentArgs> OnAssignment;
+    public event EventHandler<OnAssignmentArgs>? OnAssignment;
 
     /// <summary>Called when the provider reports an error.</summary>
     /// <remarks>
@@ -140,7 +142,7 @@ public class RebalancerClient : IDisposable, IAsyncDisposable
     ///     </list>
     ///     To know whether the client still takes part, check <see cref="GetCurrentState" /> rather than this event.
     /// </remarks>
-    public event EventHandler<OnAbortedArgs> OnAborted;
+    public event EventHandler<OnAbortedArgs>? OnAborted;
 
     /// <summary>
     ///     Adds an async handler that runs, and is awaited, after the <see cref="OnAssignment" /> handlers (ADR-0038).
@@ -233,8 +235,8 @@ public class RebalancerClient : IDisposable, IAsyncDisposable
 
     /// <summary>
     ///     Waits, without blocking a thread, until the client is assigned (resources or none), or has stopped or aborted,
-    ///     and returns that assignment (ADR-0038; the states of ADR-0007). Replaces the providers' blocking
-    ///     <c>GetAssignedResources(CancellationToken)</c>.
+    ///     and returns that assignment (ADR-0038; the states of ADR-0007). It replaced the providers' blocking
+    ///     <c>GetAssignedResources(CancellationToken)</c>, removed in 7.0 (ADR-0045).
     /// </summary>
     /// <exception cref="OperationCanceledException"><paramref name="token" /> was cancelled first.</exception>
     public async Task<AssignedResources> WaitForAssignmentAsync(CancellationToken token)
@@ -264,15 +266,7 @@ public class RebalancerClient : IDisposable, IAsyncDisposable
 
     /// <summary>Get the current state of the client</summary>
     /// <returns>The state of the client</returns>
-    public ClientState GetCurrentState()
-    {
-        if (rebalancerProvider == null)
-        {
-            return ClientState.NoProvider;
-        }
-
-        return rebalancerProvider.GetState();
-    }
+    public ClientState GetCurrentState() => rebalancerProvider.GetState();
 
     /// <summary>
     ///     Shuts down the client context, including invoking the <see cref="OnUnassignment" /> event handlers. It will
@@ -350,7 +344,7 @@ public class RebalancerClient : IDisposable, IAsyncDisposable
 
     protected virtual void RaiseOnUnassignment(EventArgs e) => OnUnassignment?.Invoke(this, e);
 
-    private void Abort(string message, Exception ex) => RaiseOnAbort(new OnAbortedArgs(message, ex));
+    private void Abort(string message, Exception? ex) => RaiseOnAbort(new OnAbortedArgs(message, ex));
 
     protected virtual void RaiseOnAbort(OnAbortedArgs e) => OnAborted?.Invoke(this, e);
 
@@ -371,7 +365,7 @@ public class RebalancerClient : IDisposable, IAsyncDisposable
         RaiseOnAssignments(args);
 
         // ADR-0038: awaited on the provider's thread, as the event handlers are
-        var token = cts.Token;
+        var token = cts!.Token; // StartAsync creates it before it registers this callback
         foreach (var handler in Snapshot(assignmentHandlers))
         {
             RunToCompletion(() => handler(args, token), token);

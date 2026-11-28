@@ -15,4 +15,10 @@ public class ResourcesZnodeData
 
     [DataMember(Name = "Assignments")]
     public List<ResourceAssignment> Assignments { get; set; }
+
+    // ADR-0044: as ResourceAssignment, a znode without "Assignments" reads as an empty list, not null
+    [OnDeserialized]
+    private void OnDeserialized(StreamingContext context) =>
+        // ReSharper disable once NullCoalescingConditionIsAlwaysNotNullAccordingToAPIContract
+        Assignments ??= new List<ResourceAssignment>();
 }

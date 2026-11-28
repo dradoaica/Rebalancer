@@ -38,7 +38,7 @@ public class Coordinator : Watcher, ICoordinator
     private CancellationTokenSource rebalancingCts;
 
     // mutable state
-    private Task rebalancingTask;
+    private Task? rebalancingTask;
     private int resourcesVersion;
 
     public Coordinator(
@@ -66,7 +66,7 @@ public class Coordinator : Watcher, ICoordinator
         disconnectedTimer = new Stopwatch();
     }
 
-    internal string ResourceGroup { get; set; }
+    internal string ResourceGroup { get; set; } = string.Empty;
 
     public async Task<BecomeCoordinatorResult> BecomeCoordinatorAsync(int currentEpoch)
     {

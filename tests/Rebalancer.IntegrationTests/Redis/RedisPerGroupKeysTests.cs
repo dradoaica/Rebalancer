@@ -32,7 +32,7 @@ public sealed class RedisPerGroupKeysTests
         await client.StartAsync(Group, new ClientOptions());
         try
         {
-            await WaitUntilAsync(() => client.GetAssignedResources().Resources?.Count == 2);
+            await WaitUntilAsync(() => client.GetAssignedResources().Resources.Count == 2);
         }
         finally
         {
@@ -108,7 +108,7 @@ public sealed class RedisPerGroupKeysTests
         await client.StartAsync(Group, new ClientOptions());
         try
         {
-            await WaitUntilAsync(() => client.GetAssignedResources().Resources?.Count > 0);
+            await WaitUntilAsync(() => client.GetAssignedResources().Resources.Count > 0);
             Assert.Equal(["r1",], client.GetAssignedResources().Resources);
         }
         finally
@@ -138,7 +138,7 @@ public sealed class RedisPerGroupKeysTests
         try
         {
             // a malformed entry added to the group's own list after the move is skipped on every heartbeat
-            await WaitUntilAsync(() => client.GetAssignedResources().Resources?.Count > 0);
+            await WaitUntilAsync(() => client.GetAssignedResources().Resources.Count > 0);
             await db.ListRightPushAsync(RedisHash.ResourcesKey(Group), "{broken");
             await Task.Delay(3000);
             Assert.Equal(["r1",], client.GetAssignedResources().Resources);
@@ -194,7 +194,7 @@ public sealed class RedisPerGroupKeysTests
     }
 
     private static async Task<string[]> ResourceNamesAsync(IDatabase db, RedisKey key) =>
-        (await db.ListRangeAsync(key)).Select(x => RedisHash.Decode<Resource>(x).ResourceName).Order().ToArray();
+        (await db.ListRangeAsync(key)).Select(x => RedisHash.Decode<Resource>(x).ResourceName!).Order().ToArray();
 
     private static async Task WaitUntilAsync(Func<bool> condition)
     {

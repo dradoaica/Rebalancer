@@ -34,15 +34,15 @@ public static class QueueManager
         conn.Open();
         var command = conn.CreateCommand();
         command.CommandText = "SELECT COUNT(*) FROM RBR.ResourceGroups WHERE ResourceGroup = @ResourceGroup";
-        command.Parameters.Add("ResourceGroup", SqlDbType.VarChar, 100).Value = resourceGroup;
-        var count = (int)command.ExecuteScalar();
+        command.Parameters.Add("ResourceGroup", SqlDbType.NVarChar, 100).Value = resourceGroup;
+        var count = (int)command.ExecuteScalar()!;
         var rgExists = count == 1;
         if (!rgExists)
         {
             command.Parameters.Clear();
             command.CommandText =
                 "INSERT INTO RBR.ResourceGroups(ResourceGroup, FencingToken, LeaseExpirySeconds, HeartbeatSeconds) VALUES(@ResourceGroup, 1, @LeaseExpirySeconds, @HeartbeatSeconds)";
-            command.Parameters.Add("ResourceGroup", SqlDbType.VarChar, 100).Value = resourceGroup;
+            command.Parameters.Add("ResourceGroup", SqlDbType.NVarChar, 100).Value = resourceGroup;
             command.Parameters.Add("LeaseExpirySeconds", SqlDbType.Int).Value = leaseExpirySeconds;
             command.Parameters.Add("HeartbeatSeconds", SqlDbType.Int).Value = heartbeatSeconds;
             command.ExecuteNonQuery();
@@ -53,7 +53,7 @@ public static class QueueManager
             command.Parameters.Clear();
             command.CommandText =
                 "UPDATE RBR.ResourceGroups SET LeaseExpirySeconds = @LeaseExpirySeconds, HeartbeatSeconds = @HeartbeatSeconds WHERE ResourceGroup = @ResourceGroup";
-            command.Parameters.Add("ResourceGroup", SqlDbType.VarChar, 100).Value = resourceGroup;
+            command.Parameters.Add("ResourceGroup", SqlDbType.NVarChar, 100).Value = resourceGroup;
             command.Parameters.Add("LeaseExpirySeconds", SqlDbType.Int).Value = leaseExpirySeconds;
             command.Parameters.Add("HeartbeatSeconds", SqlDbType.Int).Value = heartbeatSeconds;
             command.ExecuteNonQuery();
@@ -186,7 +186,8 @@ public static class QueueManager
         using var queues = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
         return queues.RootElement.EnumerateArray()
             .Select(x => x.GetProperty("name").GetString())
-            .Where(x => x.StartsWith(queuePrefix + "_", StringComparison.Ordinal))
+            .Where(x => x != null && x.StartsWith(queuePrefix + "_", StringComparison.Ordinal))
+            .Select(x => x!)
             .ToList();
     }
 
@@ -197,7 +198,7 @@ public static class QueueManager
         conn.Open();
         var command = conn.CreateCommand();
         command.CommandText = "SELECT ResourceName FROM RBR.Resources WHERE ResourceGroup = @ResourceGroup";
-        command.Parameters.Add("ResourceGroup", SqlDbType.VarChar, 100).Value = resourceGroup;
+        command.Parameters.Add("ResourceGroup", SqlDbType.NVarChar, 100).Value = resourceGroup;
         using var reader = command.ExecuteReader();
         while (reader.Read())
         {
@@ -269,8 +270,8 @@ public static class QueueManager
         var command = conn.CreateCommand();
         command.CommandText =
             "INSERT INTO RBR.Resources(ResourceGroup, ResourceName) VALUES(@ResourceGroup, @ResourceName)";
-        command.Parameters.Add("ResourceGroup", SqlDbType.VarChar, 100).Value = resourceGroup;
-        command.Parameters.Add("ResourceName", SqlDbType.VarChar, 1000).Value = queueName;
+        command.Parameters.Add("ResourceGroup", SqlDbType.NVarChar, 100).Value = resourceGroup;
+        command.Parameters.Add("ResourceName", SqlDbType.NVarChar, 350).Value = queueName;
         command.ExecuteNonQuery();
     }
 
@@ -291,8 +292,8 @@ public static class QueueManager
         var command = conn.CreateCommand();
         command.CommandText =
             "DELETE FROM RBR.Resources WHERE ResourceGroup = @ResourceGroup AND ResourceName = @ResourceName";
-        command.Parameters.Add("ResourceGroup", SqlDbType.VarChar, 100).Value = resourceGroup;
-        command.Parameters.Add("ResourceName", SqlDbType.VarChar, 1000).Value = queueName;
+        command.Parameters.Add("ResourceGroup", SqlDbType.NVarChar, 100).Value = resourceGroup;
+        command.Parameters.Add("ResourceName", SqlDbType.NVarChar, 350).Value = queueName;
         command.ExecuteNonQuery();
     }
 }

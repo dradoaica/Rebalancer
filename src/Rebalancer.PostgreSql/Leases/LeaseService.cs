@@ -34,7 +34,7 @@ SELECT clock_timestamp();";
     }
 
     // test seam (US-0026, criterion 8): runs while this node holds the group row, before it decides
-    internal Func<Task> AfterGroupRowLocked { get; set; }
+    internal Func<Task>? AfterGroupRowLocked { get; set; }
 
     public async Task<LeaseResponse> TryAcquireLeaseAsync(AcquireLeaseRequest acquireLeaseRequest)
     {
@@ -200,13 +200,13 @@ SELECT clock_timestamp();";
     }
 
     // null when the group does not exist; the row stays locked until the transaction ends
-    private async Task<ResourceGroup> LockGroupRowAsync(
+    private async Task<ResourceGroup?> LockGroupRowAsync(
         NpgsqlConnection conn,
         NpgsqlTransaction transaction,
         string resourceGroup
     )
     {
-        ResourceGroup rg = null;
+        ResourceGroup? rg = null;
         await using (var command = new NpgsqlCommand(LockGroupRow, conn, transaction))
         {
             command.Parameters.AddWithValue("ResourceGroup", resourceGroup);

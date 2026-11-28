@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Globalization;
 
 namespace Rebalancer.Core.Logging;
 
@@ -21,7 +22,9 @@ public class ConsoleRebalancerLogger : IRebalancerLogger
     {
         if ((int)minimumLevel <= 3)
         {
-            Console.WriteLine($"{DateTime.Now.ToString("hh:mm:ss,fff")}: ERROR : {clientId} : {text}");
+            Console.WriteLine(
+                $"{DateTime.Now.ToString("HH:mm:ss,fff", CultureInfo.InvariantCulture)}: ERROR : {clientId} : {text}"
+            );
         }
     }
 
@@ -29,7 +32,9 @@ public class ConsoleRebalancerLogger : IRebalancerLogger
     {
         if ((int)minimumLevel <= 3)
         {
-            Console.WriteLine($"{DateTime.Now.ToString("hh:mm:ss,fff")}: ERROR : {clientId} : {ex}");
+            Console.WriteLine(
+                $"{DateTime.Now.ToString("HH:mm:ss,fff", CultureInfo.InvariantCulture)}: ERROR : {clientId} : {ex}"
+            );
         }
     }
 
@@ -37,7 +42,9 @@ public class ConsoleRebalancerLogger : IRebalancerLogger
     {
         if ((int)minimumLevel <= 3)
         {
-            Console.WriteLine($"{DateTime.Now.ToString("hh:mm:ss,fff")}: ERROR : {clientId} : {text} : {ex}");
+            Console.WriteLine(
+                $"{DateTime.Now.ToString("HH:mm:ss,fff", CultureInfo.InvariantCulture)}: ERROR : {clientId} : {text} : {ex}"
+            );
         }
     }
 
@@ -45,7 +52,9 @@ public class ConsoleRebalancerLogger : IRebalancerLogger
     {
         if ((int)minimumLevel <= 2)
         {
-            Console.WriteLine($"{DateTime.Now.ToString("hh:mm:ss,fff")}: WARN : {clientId} : {text}");
+            Console.WriteLine(
+                $"{DateTime.Now.ToString("HH:mm:ss,fff", CultureInfo.InvariantCulture)}: WARN : {clientId} : {text}"
+            );
         }
     }
 
@@ -53,7 +62,9 @@ public class ConsoleRebalancerLogger : IRebalancerLogger
     {
         if ((int)minimumLevel <= 1)
         {
-            Console.WriteLine($"{DateTime.Now.ToString("hh:mm:ss,fff")}: INFO  : {clientId} : {text}");
+            Console.WriteLine(
+                $"{DateTime.Now.ToString("HH:mm:ss,fff", CultureInfo.InvariantCulture)}: INFO  : {clientId} : {text}"
+            );
         }
     }
 
@@ -61,7 +72,9 @@ public class ConsoleRebalancerLogger : IRebalancerLogger
     {
         if (minimumLevel == 0)
         {
-            Console.WriteLine($"{DateTime.Now.ToString("hh:mm:ss,fff")}: DEBUG : {clientId} : {text}");
+            Console.WriteLine(
+                $"{DateTime.Now.ToString("HH:mm:ss,fff", CultureInfo.InvariantCulture)}: DEBUG : {clientId} : {text}"
+            );
         }
     }
 

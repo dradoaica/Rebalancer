@@ -86,6 +86,10 @@ Other languages would need their own implementation of the protocol.
 - [Architecture overview](docs/architecture/rebalancer-overview.md) — component diagram
 - [Architectural decision records](docs/adrs/) — `docs/adrs/`
 - [User stories](docs/user-stories/) — `docs/user-stories/`
+- [Release notes 7.0.0](docs/release-notes/7.0.0.md) and [migration guide](docs/release-notes/migrating-to-7.0.md) —
+  Redis groups upgrade all nodes at once (client records as hash fields), the blocking wait and
+  `ClientState.NoProvider` removed, nullable annotations, fewer resources move at a rebalance, Unicode names on SQL
+  Server (optional upgrade), resource names with commas
 - [Release notes 6.1.0](docs/release-notes/6.1.0.md) — async client API (`await using`, async handlers,
   `WaitForAssignmentAsync`), a hosted client for the Generic Host, three fixes for SQL Server / PostgreSQL / Redis
   (PRB-0010, PRB-0011, PRB-0012), SQL Server client records stored by group (optional upgrade), releases published from
@@ -200,13 +204,15 @@ this for you.
 ### Operating the backends
 
 - **SQL Server:** create the schema from [`db/sqlserver/`](db/sqlserver/) and give the nodes' login only the role
-  `rebalancer_node` ([`db/sqlserver/RebalancerLeastPrivilege.sql`](db/sqlserver/RebalancerLeastPrivilege.sql)). A
-  resource's group and name together must fit in 900 bytes, the limit of the table's key: SQL Server rejects a longer
-  `RBR.Resources` row ([PRB-0008](docs/problem-records/PRB-0008-resource-key-can-exceed-sql-server-index-limit.md)).
-  Group and resource names must use only characters of the columns' code page (code page 1252 with the default collation
-  `SQL_Latin1_General_CP1_CI_AS`): SQL Server stores any other character as `?`, so a queue named `队列-1` is assigned as
-  `??-1`, and names that differ only in such characters collide. 7.0 is planned to store names as `NVARCHAR`
-  ([ADR-0048](docs/adrs/0048-unicode-group-and-resource-names-on-sql-server.md), proposed).
+  `rebalancer_node` ([`db/sqlserver/RebalancerLeastPrivilege.sql`](db/sqlserver/RebalancerLeastPrivilege.sql)). Since
+  7.0 group and resource names are `NVARCHAR` and may use any Unicode character
+  ([ADR-0048](docs/adrs/0048-unicode-group-and-resource-names-on-sql-server.md)); a group has at most 100 characters and
+  a resource name at most 350, which together fill the table's 900-byte key
+  ([PRB-0008](docs/problem-records/PRB-0008-resource-key-can-exceed-sql-server-index-limit.md)). A database created
+  before 7.0 keeps `VARCHAR` names, and with them the limit that characters outside its code page are stored as `?`,
+  until its schema owner runs the optional
+  [`db/sqlserver/upgrade/7.0-unicode-names.sql`](db/sqlserver/upgrade/7.0-unicode-names.sql) (rollback script
+  alongside).
 - **PostgreSQL:** create the schema from [`db/postgresql/`](db/postgresql/) (the same three scripts as for SQL Server)
   and make the nodes' logins members of the role `rebalancer_node`
   ([`db/postgresql/RebalancerLeastPrivilege.sql`](db/postgresql/RebalancerLeastPrivilege.sql)); groups and resources

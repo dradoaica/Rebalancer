@@ -136,7 +136,10 @@ internal sealed class ProcessingMonitor
     {
         lock (sync)
         {
-            return processing.Where(x => x.Value.Contains(node)).Select(x => x.Key).OrderBy(x => x).ToList();
+            return processing.Where(x => x.Value.Contains(node))
+                .Select(x => x.Key)
+                .OrderBy(x => x, StringComparer.Ordinal)
+                .ToList();
         }
     }
 

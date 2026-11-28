@@ -56,10 +56,10 @@ this repository).
   ([US-0012](../user-stories/US-0012-register-rebalancer-with-dependency-injection.md)). The static `Providers` registry
   was removed in 3.0; without DI, pass the provider to `RebalancerClient`
   ([ADR-0013](../adrs/0013-explicit-providers-only-remove-static-registry.md), [US-0015](../user-stories/US-0015-supply-provider-explicitly-to-rebalancer-client.md)).
-- Current release: **6.1.0** (three fixes in the lease coordination, PRB-0010, PRB-0011, PRB-0012; async client API,
+- Current release: **7.0.0** (the blocking wait and `ClientState.NoProvider` removed, ADR-0045; nullable annotations, ADR-0044; sticky allocation, ADR-0046 option A; Redis client records as hash fields, ADR-0047; Unicode names on SQL Server, ADR-0048; resource names with commas, PRB-0013; CR-0018; [release notes](../release-notes/7.0.0.md), [migration guide](../release-notes/migrating-to-7.0.md)).
+  Previous: **6.1.0** (three fixes in the lease coordination, PRB-0010, PRB-0011, PRB-0012; async client API,
   ADR-0038; hosted client, ADR-0039; SQL Server client records clustered by group, ADR-0043; packages published from
-  GitHub releases, ADR-0041; CR-0017; [release notes](../release-notes/6.1.0.md)).
-  Previous: **6.0.0** (Redis writes as server-side scripts, ADR-0037, PRB-0009; the types deprecated in 5.2 internal,
+  GitHub releases, ADR-0041; CR-0017; [release notes](../release-notes/6.1.0.md)), **6.0.0** (Redis writes as server-side scripts, ADR-0037, PRB-0009; the types deprecated in 5.2 internal,
   ADR-0034; CR-0016; [migration guide](../release-notes/migrating-to-6.0.md)), **5.2.0** (Redis grants one record at a time, PRB-0009 / ADR-0036; tests and a dependency scan gate every
   release, ADR-0035; types deprecated for 6.0, ADR-0034; CR-0015), **5.1.0** (fixes from the 5.0 review: fencing
   token in SQL Server / PostgreSQL keep-alives, the SQL Server lease time after the lock wait, the PostgreSQL stall
@@ -105,3 +105,4 @@ this repository).
 8. **6.1.0** (CR-0017) — PRB-0010, PRB-0011 and PRB-0012 fixed; async client API (ADR-0038); hosted client
    (ADR-0039); SQL Server client records clustered by group (ADR-0043, superseding ADR-0040); publishing from GitHub
    releases (ADR-0041); the ZooKeeper client library kept with revisit triggers (ADR-0042, TM-0001 revision 4).
+9. **7.0.0** (CR-0018) — the blocking wait and `ClientState.NoProvider` removed (ADR-0045); nullable annotations (ADR-0044); sticky allocation (ADR-0046, option A); Redis client records as hash fields (ADR-0047); Unicode names on SQL Server (ADR-0048); PRB-0013 fixed.

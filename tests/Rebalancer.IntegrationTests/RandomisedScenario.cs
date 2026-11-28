@@ -258,7 +258,7 @@ internal sealed class RandomisedScenario
         var holders = new Dictionary<string, int>();
         foreach (var node in checkedNodes)
         {
-            foreach (var resource in node.Client!.GetAssignedResources().Resources ?? [])
+            foreach (var resource in node.Client!.GetAssignedResources().Resources)
             {
                 Assert.False(
                     holders.TryGetValue(resource, out var other),

@@ -1,11 +1,11 @@
 ---
 id: TM-0003
 status: Accepted
-date: 2026-11-02
+date: 2026-11-28
 scope: "Rebalancer.Redis provider and the Redis keys it uses"
 owner: "dradoaica"
 approved-by: [ "dradoaica" ]
-depends-on: [ "ADR-0002", "ADR-0008", "ADR-0014", "ADR-0015", "ADR-0016", "ADR-0017", "US-0006", "CR-0001", "CR-0003", "ADR-0022", "ADR-0023", "CR-0007", "ADR-0020", "ADR-0029", "ADR-0031", "CR-0004", "CR-0006", "CR-0013", "ADR-0036", "ADR-0037", "PRB-0009" ]
+depends-on: [ "ADR-0002", "ADR-0008", "ADR-0014", "ADR-0015", "ADR-0016", "ADR-0017", "US-0006", "CR-0001", "CR-0003", "ADR-0022", "ADR-0023", "CR-0007", "ADR-0020", "ADR-0029", "ADR-0031", "CR-0004", "CR-0006", "CR-0013", "ADR-0036", "ADR-0037", "PRB-0009", "ADR-0047", "CR-0018" ]
 supersedes: [ ]
 superseded-by: ""
 ---
@@ -95,6 +95,14 @@ the body, and records 5.0.
   client library sends `EVAL` once and `EVALSHA` afterwards, and tries `SCRIPT LOAD`, which the per-group user is
   denied; that is not needed (`EVAL` caches the script on the server) and shows in `ACL LOG` like the handshake
   commands.
+
+**Revision 8 (7.0.0, CR-0018; accepted by dradoaica, 2026-11-28):** client records as one hash field per attribute (ADR-0047).
+
+- **No new key, no new command:** the fields `{id}:keepalive`, `{id}:status`, `{id}:coordinator`, `{id}:token` and `{id}:resources` live in the same `RBR:Clients:{group}`, written by the same `EVAL` / `HSET` / `HDEL`. The per-group ACL user of revision 7 is unchanged (`RedisClientRecordTests`, the per-group user tests, on Redis 7.0 and Valkey 8.1).
+- **Smaller script surface:** the record scripts no longer decode or splice JSON (no `cjson`, no placeholders); only the lease guard still decodes the lease record. A malformed record field fails that record's read on the .NET side, as a malformed JSON record did.
+- **The 2.x migration is removed:** 7.0 no longer reads `Dictionary:RBR:Clients` (step 7 of the data flow and its asset row are 6.x only). A 2.x entry left there is never read again; an operator can delete the key.
+- **Mixed versions refused (threat D4 unchanged in kind):** 6.x and 7.0 nodes cannot see each other's records. A 7.0 coordinator that finds a live 6.x record refuses to coordinate (the role faults), so the two versions never assign the same group at once. Anyone who can write the group's hash could plant a fake live 6.x record to stop coordination: a denial of service the same writer could already cause by deleting records (D4).
+- **Corrections after the independent review of CR-0018 (2026-11-28; accepted by dradoaica, 2026-11-28):** (1) the record scripts use two commands the 6.x scripts did not, `HEXISTS` and `HMGET`; both are in `+@read`, which the documented per-group user already has, so it is unchanged, but a user granted individual commands instead of categories needs them added. (2) "Live" means any 6.x record that is `Waiting` or `Active`, however old: a 6.x node paused for longer than the keep-alive expiry could otherwise resume with its grant while 7.0 nodes hold its resources, as a 7.0 coordinator cannot write it a stop. A crashed 6.x node's record blocks the group until it expires after the retention, or an operator deletes it; a planted 6.x record therefore blocks for up to the retention (D4).
 
 ## System context and boundaries
 

@@ -30,7 +30,7 @@ public sealed class SqlServerCoordinatorLeaseTests
         await coordinator.ExecuteCoordinatorRoleAsync(self, queuedEvent, actions, CancellationToken.None);
 
         Assert.Equal("stop", events.Last());
-        Assert.True(queuedEvent.CoordinatorToken.FencingTokenViolation);
+        Assert.True(queuedEvent.CoordinatorToken!.FencingTokenViolation);
         Assert.Equal(AssignmentStatus.AssignmentInProgress, store.GetResources().AssignmentStatus);
         Assert.Equal(ClientStatus.Waiting, clients.Get(self).ClientStatus);
     }
@@ -49,7 +49,7 @@ public sealed class SqlServerCoordinatorLeaseTests
         await coordinator.ExecuteCoordinatorRoleAsync(self, rebalanceEvent, actions, CancellationToken.None);
 
         Assert.DoesNotContain(events, x => x.StartsWith("start"));
-        Assert.True(rebalanceEvent.CoordinatorToken.FencingTokenViolation);
+        Assert.True(rebalanceEvent.CoordinatorToken!.FencingTokenViolation);
         Assert.Equal(CoordinatorStatus.StopActivity, clients.Get(follower).CoordinatorStatus);
         Assert.Equal(CoordinatorStatus.StopActivity, clients.Get(self).CoordinatorStatus);
         Assert.Equal(ClientStatus.Waiting, clients.Get(self).ClientStatus);

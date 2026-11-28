@@ -451,7 +451,7 @@ public class ResourceManager
     }
 
 
-    public async Task InvokeOnAbortActionsAsync(string clientId, string message, Exception ex = null)
+    public async Task InvokeOnAbortActionsAsync(string clientId, string message, Exception? ex = null)
     {
         await actionsSemaphore.WaitAsync();
         try

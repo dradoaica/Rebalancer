@@ -32,19 +32,19 @@ internal sealed class LeaseCoordinatedProvider : IRebalancerProvider
     private readonly IRebalancerLogger logger;
 
     // backend work after the start check and before the client record is created (resource group, client id)
-    private readonly Func<string, string, Task> onStarting;
+    private readonly Func<string, string, Task>? onStarting;
 
     // guards this instance's started flag; one per provider, so providers in one process do not share it
     private readonly object startLockObj = new();
     private readonly ResourceGroupStore store;
     private volatile bool aborted;
-    private ClientOptions currentClientOptions;
-    private string currentResourceGroup;
+    private ClientOptions currentClientOptions = new();
+    private string currentResourceGroup = string.Empty;
     private volatile bool isCoordinator;
 
     // the token of the lease this node was granted, so a relinquish names it even if the role never ran
     private volatile int leaseFencingToken;
-    private Task mainTask;
+    private Task mainTask = Task.CompletedTask;
     private bool started;
     private volatile bool stopped;
 
@@ -54,7 +54,7 @@ internal sealed class LeaseCoordinatedProvider : IRebalancerProvider
         ILeaseService leaseService,
         IResourceService resourceService,
         IClientService clientService,
-        Func<string, string, Task> onStarting = null
+        Func<string, string, Task>? onStarting = null
     )
     {
         this.backend = backend;
@@ -274,7 +274,7 @@ internal sealed class LeaseCoordinatedProvider : IRebalancerProvider
 
     /// <summary>
     ///     Returns at once (ADR 0007): while assignment is pending the state is PendingAssignment and no resources are
-    ///     returned. To wait for an assignment use <see cref="GetAssignedResources(CancellationToken)" />.
+    ///     returned. To wait for an assignment, the client has <c>WaitForAssignmentAsync</c> (ADR-0038).
     /// </summary>
     public AssignedResources GetAssignedResources()
     {
@@ -322,7 +322,7 @@ internal sealed class LeaseCoordinatedProvider : IRebalancerProvider
         InvokeOnStop(onChangeActions);
     }
 
-    private void NotifyOfError(OnChangeActions onChangeActions, string message, Exception exception)
+    private void NotifyOfError(OnChangeActions onChangeActions, string message, Exception? exception)
     {
         InvokeOnError(onChangeActions, message, exception);
         InvokeOnStop(onChangeActions);
@@ -340,7 +340,7 @@ internal sealed class LeaseCoordinatedProvider : IRebalancerProvider
         }
     }
 
-    private void InvokeOnError(OnChangeActions onChangeActions, string message, Exception exception)
+    private void InvokeOnError(OnChangeActions onChangeActions, string message, Exception? exception)
     {
         try
         {
@@ -406,6 +406,11 @@ internal sealed class LeaseCoordinatedProvider : IRebalancerProvider
         }
     }
 
+    // ADR-0044: a lease service answers Granted and Denied with the lease; one that does not is a bug in that service
+    private static Lease LeaseOf(LeaseResponse response) =>
+        response.Lease ??
+        throw new RebalancerException($"The lease service answered {response.Result} without a lease");
+
     private Task StartLeadershipTask(CancellationToken token, BlockingCollection<ClientEvent> clientEvents) =>
         Task.Run(async () =>
             {
@@ -422,12 +427,13 @@ internal sealed class LeaseCoordinatedProvider : IRebalancerProvider
                         if (response.Result == LeaseResult.Granted) // is now the Coordinator
                         {
                             RebalancerTelemetry.RecordElection(backend, currentResourceGroup);
-                            await ExecuteLeaseRenewals(token, clientEvents, response.Lease);
+                            await ExecuteLeaseRenewals(token, clientEvents, LeaseOf(response));
                         }
                         else if (response.Result == LeaseResult.Denied) // is a Follower
                         {
-                            PostFollowerEvent(response.Lease, clientEvents);
-                            await WaitFor(GetInterval(response.Lease.HeartbeatPeriod), token);
+                            var lease = LeaseOf(response);
+                            PostFollowerEvent(lease, clientEvents);
+                            await WaitFor(GetInterval(lease.HeartbeatPeriod), token);
                         }
                         else if (response.Result == LeaseResult.NoLease)
                         {
@@ -586,7 +592,7 @@ internal sealed class LeaseCoordinatedProvider : IRebalancerProvider
             while (!token.IsCancellationRequested && !clientEvents.IsAddingCompleted)
             {
                 // take the most recent event, if multiple are queued up then we only need the latest
-                ClientEvent clientEvent = null;
+                ClientEvent? clientEvent = null;
                 while (clientEvents.Any())
                 {
                     try
@@ -656,37 +662,6 @@ internal sealed class LeaseCoordinatedProvider : IRebalancerProvider
         catch (TaskCanceledException)
         {
         }
-    }
-
-    public AssignedResources GetAssignedResources(CancellationToken token)
-    {
-        while (!token.IsCancellationRequested)
-        {
-            // a client that gave up or stopped is never assigned again: report that instead of waiting (US-0021)
-            if (aborted || stopped)
-            {
-                return GetAssignedResources();
-            }
-
-            var response = store.GetResources();
-            if (response.AssignmentStatus == AssignmentStatus.ResourcesAssigned ||
-                response.AssignmentStatus == AssignmentStatus.NoResourcesAssigned)
-            {
-                return new AssignedResources
-                {
-                    Resources = response.Resources,
-                    ClientState = GetState(response.AssignmentStatus),
-                };
-            }
-
-            Thread.Sleep(100);
-        }
-
-        return new AssignedResources
-        {
-            Resources = new List<string>(),
-            ClientState = ClientState.Stopped,
-        };
     }
 
     private ClientState GetState(AssignmentStatus assignmentState)

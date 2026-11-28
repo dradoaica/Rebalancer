@@ -10,16 +10,16 @@ public sealed class OnChangeActions
     {
         OnStartActions = new List<Action<IList<string>>>();
         OnStopActions = new List<Action>();
-        OnAbortActions = new List<Action<string, Exception>>();
+        OnAbortActions = new List<Action<string, Exception?>>();
     }
 
     public IList<Action<IList<string>>> OnStartActions { get; set; }
     public IList<Action> OnStopActions { get; set; }
-    public IList<Action<string, Exception>> OnAbortActions { get; set; }
+    public IList<Action<string, Exception?>> OnAbortActions { get; set; }
 
     public void AddOnStartAction(Action<IList<string>> action) => OnStartActions.Add(action);
 
     public void AddOnStopAction(Action action) => OnStopActions.Add(action);
 
-    public void AddOnAbortAction(Action<string, Exception> action) => OnAbortActions.Add(action);
+    public void AddOnAbortAction(Action<string, Exception?> action) => OnAbortActions.Add(action);
 }

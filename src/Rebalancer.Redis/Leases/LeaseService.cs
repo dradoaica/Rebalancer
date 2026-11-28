@@ -59,8 +59,8 @@ internal class LeaseService : ILeaseService
             (resourceGroup, _) => DecideRelinquish(resourceGroup, relinquishLeaseRequest)
         );
 
-    internal static (ResourceGroup NewValue, LeaseResponse Result) DecideAcquire(
-        ResourceGroup resourceGroup,
+    internal static (ResourceGroup? NewValue, LeaseResponse Result) DecideAcquire(
+        ResourceGroup? resourceGroup,
         AcquireLeaseRequest request,
         DateTime now
     )
@@ -111,8 +111,8 @@ internal class LeaseService : ILeaseService
         });
     }
 
-    internal static (ResourceGroup NewValue, LeaseResponse Result) DecideRenew(
-        ResourceGroup resourceGroup,
+    internal static (ResourceGroup? NewValue, LeaseResponse Result) DecideRenew(
+        ResourceGroup? resourceGroup,
         RenewLeaseRequest request,
         DateTime now
     )
@@ -151,8 +151,8 @@ internal class LeaseService : ILeaseService
         });
     }
 
-    internal static (ResourceGroup NewValue, bool Result) DecideRelinquish(
-        ResourceGroup resourceGroup,
+    internal static (ResourceGroup? NewValue, bool Result) DecideRelinquish(
+        ResourceGroup? resourceGroup,
         RelinquishLeaseRequest request
     )
     {

@@ -25,5 +25,7 @@ internal class PendingStart
 
     /// <summary>Whether a grant read now is the same grant: the same resources under the same fencing token.</summary>
     public bool Matches(List<string> resources, int fencingToken) =>
-        fencingToken == FencingToken && resources.OrderBy(x => x).SequenceEqual(Resources.OrderBy(x => x));
+        fencingToken == FencingToken &&
+        resources.OrderBy(x => x, StringComparer.Ordinal)
+            .SequenceEqual(Resources.OrderBy(x => x, StringComparer.Ordinal));
 }

@@ -319,7 +319,7 @@ internal static class PausedNodeScenarios
         Assert.Equal(ClientState.Stopped, client.GetAssignedResources().ClientState);
     }
 
-    private static IList<string> Held(RebalancerClient client) => client.GetAssignedResources().Resources ?? [];
+    private static IList<string> Held(RebalancerClient client) => client.GetAssignedResources().Resources;
 
     private static bool Holds(RebalancerClient client, IEnumerable<string> resources) =>
         resources.All(Held(client).Contains);

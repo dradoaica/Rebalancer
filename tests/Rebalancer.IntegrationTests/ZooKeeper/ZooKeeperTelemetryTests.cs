@@ -38,8 +38,13 @@ public sealed class ZooKeeperTelemetryTests : IDisposable
             await first.StartAsync(group, options);
             await second.StartAsync(group, options);
             var deadline = DateTime.UtcNow.AddSeconds(60);
+            // the coordinator records a rebalance after it returns, which is after the nodes hold their resources: stopping
+            // as soon as they do recorded it as cancelled (CR-0018: 3 of 50 runs failed on 6.1.0, 1 of 25 on 7.0)
             while (DateTime.UtcNow < deadline &&
-                   !(Held(first) > 0 && Held(second) > 0 && Held(first) + Held(second) == 4))
+                   !(Held(first) > 0 &&
+                     Held(second) > 0 &&
+                     Held(first) + Held(second) == 4 &&
+                     recorder.Sum("rebalancer.rebalances", "completed") >= 1))
             {
                 await Task.Delay(200);
             }
@@ -63,7 +68,7 @@ public sealed class ZooKeeperTelemetryTests : IDisposable
         );
     }
 
-    private static int Held(RebalancerClient client) => client.GetAssignedResources().Resources?.Count ?? 0;
+    private static int Held(RebalancerClient client) => client.GetAssignedResources().Resources.Count;
 
     private static ZooKeeperProvider CreateProvider(RebalancingMode mode) =>
         new(

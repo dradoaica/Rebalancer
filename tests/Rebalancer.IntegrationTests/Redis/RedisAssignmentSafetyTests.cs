@@ -53,8 +53,8 @@ public sealed class RedisAssignmentSafetyTests
             var deadline = DateTime.UtcNow.AddSeconds(60);
             while (DateTime.UtcNow < deadline)
             {
-                var a = client1.GetAssignedResources().Resources ?? [];
-                var b = client2.GetAssignedResources().Resources ?? [];
+                var a = client1.GetAssignedResources().Resources;
+                var b = client2.GetAssignedResources().Resources;
                 Assert.False(
                     a.Contains(resourceName) && b.Contains(resourceName),
                     "Invariant violated: both clients hold the same resource."

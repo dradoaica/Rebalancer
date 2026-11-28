@@ -4,7 +4,6 @@ using Rebalancer.SqlServer.Connections;
 using System;
 using System.Collections.Generic;
 using System.Data;
-using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
 
@@ -19,10 +18,12 @@ internal class ClientService : IClientService, IFencedClientService
                 AND FencingToken = @FencingToken)";
 
     private readonly string connectionString;
+    private readonly NameColumns names;
 
-    public ClientService(string connectionString)
+    public ClientService(string connectionString, NameColumns? names = null)
     {
         this.connectionString = connectionString;
+        this.names = names ?? new NameColumns(connectionString);
     }
 
     public async Task CreateClientAsync(string resourceGroup, Guid clientId)
@@ -57,7 +58,7 @@ INSERT INTO [RBR].[Clients]
            ,''
            ,1)";
             command.Parameters.Add("@ClientId", SqlDbType.UniqueIdentifier).Value = clientId;
-            command.Parameters.Add("@ResourceGroup", SqlDbType.VarChar, 100).Value = resourceGroup;
+            command.Parameters.Add("@ResourceGroup", await names.TypeAsync(), 100).Value = resourceGroup;
             command.Parameters.Add("@ClientStatus", SqlDbType.TinyInt).Value = ClientStatus.Waiting;
             command.Parameters.Add("@CoordinatorStatus", SqlDbType.TinyInt).Value = CoordinatorStatus.StopActivity;
             await command.ExecuteNonQueryAsync();
@@ -75,11 +76,12 @@ INSERT INTO [RBR].[Clients]
       ,[ClientStatus]
       ,[CoordinatorStatus]
       ,[FencingToken]
+      ,[Resources]
       ,GETUTCDATE() AS [TimeNow]
 FROM [RBR].[Clients] 
 WHERE ResourceGroup = @ResourceGroup
 AND (ClientStatus = 0 OR ClientStatus = 1)";
-            command.Parameters.Add("@ResourceGroup", SqlDbType.VarChar, 100).Value = resourceGroup;
+            command.Parameters.Add("@ResourceGroup", await names.TypeAsync(), 100).Value = resourceGroup;
 
             using (var reader = await command.ExecuteReaderAsync())
             {
@@ -92,6 +94,8 @@ AND (ClientStatus = 0 OR ClientStatus = 1)";
                         ClientId = (Guid)reader["ClientId"],
                         LastKeepAlive = (DateTime)reader["LastKeepAlive"],
                         FencingToken = (int)reader["FencingToken"],
+                        // ADR-0046: the current grant, so a rebalance can keep it
+                        AssignedResources = ResourceListText.Decode(reader["Resources"].ToString()),
                         TimeNow = (DateTime)reader["TimeNow"],
                     };
                     clients.Add(client);
@@ -124,16 +128,8 @@ WHERE ClientId = @ClientId";
                         LastKeepAlive = (DateTime)reader["LastKeepAlive"],
                         // PRB-0007: a delayed start goes on only for the same grant (resources and token)
                         FencingToken = (int)reader["FencingToken"],
-                        AssignedResources = reader["Resources"]
-                            .ToString()
-                            .Split(
-                                new[]
-                                {
-                                    ',',
-                                },
-                                StringSplitOptions.RemoveEmptyEntries
-                            )
-                            .ToList(),
+                        // PRB-0013: names with commas survive; 6.x's comma form reads unchanged
+                        AssignedResources = ResourceListText.Decode(reader["Resources"].ToString()),
                     };
 
                     return client;
@@ -184,12 +180,12 @@ WHERE ResourceGroup = @ResourceGroup
   AND LastKeepAlive < DATEADD(SECOND, -@RetentionSeconds, GETUTCDATE())
   AND {LeaseGuard}
 SELECT @@ROWCOUNT";
-            AddLeaseGuardParameters(command, resourceGroup, coordinatorClientId, fencingToken);
+            AddLeaseGuardParameters(command, await names.TypeAsync(), resourceGroup, coordinatorClientId, fencingToken);
             command.Parameters.Add("@RetentionSeconds", SqlDbType.Int).Value = (int)Math.Min(
                 int.MaxValue,
                 Math.Ceiling(retention.TotalSeconds)
             );
-            return (int)await command.ExecuteScalarAsync();
+            return (int)(await command.ExecuteScalarAsync())!;
         }
     }
 
@@ -210,14 +206,14 @@ SELECT @@ROWCOUNT";
         {
             using var command = conn.CreateCommand();
             command.CommandText = $"SELECT CASE WHEN {LeaseGuard} THEN 1 ELSE 0 END";
-            AddLeaseGuardParameters(command, resourceGroup, coordinatorClientId, fencingToken);
-            return (int)await command.ExecuteScalarAsync() == 1;
+            AddLeaseGuardParameters(command, await names.TypeAsync(), resourceGroup, coordinatorClientId, fencingToken);
+            return (int)(await command.ExecuteScalarAsync())! == 1;
         }
     }
 
     // resourceGroup null: no lease guard (the public IClientService members)
     public async Task<ModifyClientResult> StartActivityAsync(
-        string resourceGroup,
+        string? resourceGroup,
         Guid coordinatorClientId,
         int fencingToken,
         List<ClientStartRequest> clientStartRequests
@@ -246,10 +242,16 @@ SELECT @@ROWCOUNT";
                 command.Parameters.Add("@CoordinatorStatus", SqlDbType.TinyInt).Value =
                     CoordinatorStatus.ResourcesGranted;
                 command.Parameters.Add("@ClientId", SqlDbType.UniqueIdentifier).Value = request.ClientId;
-                command.Parameters.Add("@Resources", SqlDbType.VarChar, -1).Value =
-                    string.Join(",", request.AssignedResources);
-                AddLeaseGuardParameters(command, resourceGroup, coordinatorClientId, fencingToken);
-                var result = (int)await command.ExecuteScalarAsync();
+                command.Parameters.Add("@Resources", await names.TypeAsync(), -1).Value =
+                    ResourceListText.Encode(request.AssignedResources);
+                AddLeaseGuardParameters(
+                    command,
+                    await names.TypeAsync(),
+                    resourceGroup,
+                    coordinatorClientId,
+                    fencingToken
+                );
+                var result = (int)(await command.ExecuteScalarAsync())!;
                 if (result == 0)
                 {
                     return ModifyClientResult.FencingTokenViolation;
@@ -263,7 +265,7 @@ SELECT @@ROWCOUNT";
 
     // resourceGroup null: no lease guard (the public IClientService members)
     public async Task<ModifyClientResult> StopActivityAsync(
-        string resourceGroup,
+        string? resourceGroup,
         Guid coordinatorClientId,
         int fencingToken,
         List<Client> clients
@@ -274,14 +276,14 @@ SELECT @@ROWCOUNT";
             var command = conn.CreateCommand();
             command.CommandText = GetSetStatusQuery(clients, resourceGroup != null);
             command.Parameters.Add("@CoordinatorStatus", SqlDbType.TinyInt).Value = CoordinatorStatus.StopActivity;
-            AddLeaseGuardParameters(command, resourceGroup, coordinatorClientId, fencingToken);
+            AddLeaseGuardParameters(command, await names.TypeAsync(), resourceGroup, coordinatorClientId, fencingToken);
 
             for (var i = 0; i < clients.Count; i++)
             {
                 command.Parameters.Add($"@Client{i}", SqlDbType.UniqueIdentifier).Value = clients[i].ClientId;
             }
 
-            var rowsUpdated = (int)await command.ExecuteScalarAsync();
+            var rowsUpdated = (int)(await command.ExecuteScalarAsync())!;
 
             if (rowsUpdated != clients.Count)
             {
@@ -312,7 +314,8 @@ WHERE ClientId = @ClientId";
     // @FencingToken always; the lease guard parameters only when resourceGroup is given
     private static void AddLeaseGuardParameters(
         SqlCommand command,
-        string resourceGroup,
+        SqlDbType nameType,
+        string? resourceGroup,
         Guid coordinatorClientId,
         int fencingToken
     )
@@ -320,7 +323,7 @@ WHERE ClientId = @ClientId";
         command.Parameters.Add("@FencingToken", SqlDbType.Int).Value = fencingToken;
         if (resourceGroup != null)
         {
-            command.Parameters.Add("@ResourceGroup", SqlDbType.VarChar, 100).Value = resourceGroup;
+            command.Parameters.Add("@ResourceGroup", nameType, 100).Value = resourceGroup;
             command.Parameters.Add("@CoordinatorId", SqlDbType.UniqueIdentifier).Value = coordinatorClientId;
         }
     }

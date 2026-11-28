@@ -51,7 +51,7 @@ public sealed class GetAssignedResourcesContractTests
             return type.GetMembers(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)
                 .Select(m => m.ToString()!.Replace(type.Name, "Provider"))
                 .Where(m => m != "Void Dispose()")
-                .OrderBy(m => m)
+                .OrderBy(m => m, StringComparer.Ordinal)
                 .ToArray();
         }
 

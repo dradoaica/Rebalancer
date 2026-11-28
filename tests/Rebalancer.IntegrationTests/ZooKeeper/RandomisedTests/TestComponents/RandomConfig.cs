@@ -17,5 +17,5 @@ public class RandomConfig
     public TimeSpan OnStartEventHandlerTime { get; init; } = TimeSpan.Zero;
     public TimeSpan OnStopEventHandlerTime { get; init; } = TimeSpan.Zero;
     public TimeSpan OnAssignmentDelay { get; init; } = TimeSpan.Zero;
-    public bool RandomiseEventHandlerTimes { get; init; } = false;
+    public bool RandomiseEventHandlerTimes { get; init; }
 }

@@ -15,19 +15,19 @@ public class ZooKeeperService : Watcher, IZooKeeperService
 {
     private static readonly TimeSpan ConnectionLossBackoff = TimeSpan.FromMilliseconds(100);
     private readonly List<ACL> acl;
-    private readonly byte[] authData;
-    private readonly string authScheme;
+    private readonly byte[]? authData;
+    private readonly string? authScheme;
     private readonly string zookeeperHosts;
-    private string groupClientsPath;
-    private string groupEpochPath;
-    private string groupResourcesPath;
-    private string groupStatusPath;
-    private string groupStoppedPath;
+    private string groupClientsPath = string.Empty;
+    private string groupEpochPath = string.Empty;
+    private string groupResourcesPath = string.Empty;
+    private string groupStatusPath = string.Empty;
+    private string groupStoppedPath = string.Empty;
     private Event.KeeperState keeperState;
     private string ownClientId;
     private bool sessionExpired;
     private CancellationToken sessionToken;
-    private org.apache.zookeeper.ZooKeeper zookeeper;
+    private org.apache.zookeeper.ZooKeeper? zookeeper;
 
     /// <param name="zookeeperHosts">The ZooKeeper connection string.</param>
     /// <param name="acl">
@@ -41,7 +41,7 @@ public class ZooKeeperService : Watcher, IZooKeeperService
     ///     other's znodes.
     /// </param>
     /// <exception cref="ArgumentException">Neither <paramref name="acl" /> nor <paramref name="authScheme" /> is given.</exception>
-    public ZooKeeperService(string zookeeperHosts, List<ACL> acl, string authScheme, byte[] authData)
+    public ZooKeeperService(string zookeeperHosts, List<ACL>? acl, string? authScheme, byte[]? authData)
     {
         if (acl == null && authScheme == null)
         {
@@ -59,6 +59,13 @@ public class ZooKeeperService : Watcher, IZooKeeperService
         ownClientId = "-";
         sessionExpired = false;
     }
+
+    // ADR-0044: a call without a session failed with a NullReferenceException before 7.0
+    private org.apache.zookeeper.ZooKeeper Session =>
+        zookeeper ??
+        throw new InvalidOperationException(
+            "No ZooKeeper session: StartSessionAsync was not called, or the session was closed"
+        );
 
     public void SessionExpired() => sessionExpired = true;
 
@@ -110,7 +117,7 @@ public class ZooKeeperService : Watcher, IZooKeeperService
 
         if (zookeeper != null)
         {
-            await zookeeper.closeAsync();
+            await Session.closeAsync();
         }
 
         // forget the state of the previous session, otherwise a stale SyncConnected ends the wait below too early
@@ -118,7 +125,7 @@ public class ZooKeeperService : Watcher, IZooKeeperService
         zookeeper = new org.apache.zookeeper.ZooKeeper(zookeeperHosts, (int)sessionTimeout.TotalMilliseconds, this);
         if (authScheme != null)
         {
-            zookeeper.addAuthInfo(authScheme, authData);
+            Session.addAuthInfo(authScheme, authData);
         }
 
         while (keeperState != Event.KeeperState.SyncConnected &&
@@ -138,7 +145,7 @@ public class ZooKeeperService : Watcher, IZooKeeperService
     {
         if (zookeeper != null)
         {
-            await zookeeper.closeAsync();
+            await Session.closeAsync();
         }
 
         zookeeper = null;
@@ -153,7 +160,7 @@ public class ZooKeeperService : Watcher, IZooKeeperService
 
             try
             {
-                var clientPath = await zookeeper.createAsync(
+                var clientPath = await Session.createAsync(
                     $"{groupClientsPath}/c_",
                     Encoding.UTF8.GetBytes("0"),
                     acl,
@@ -193,7 +200,7 @@ public class ZooKeeperService : Watcher, IZooKeeperService
 
             try
             {
-                await zookeeper.deleteAsync(clientPath);
+                await Session.deleteAsync(clientPath);
                 succeeded = true;
             }
             catch (KeeperException.NoNodeException e)
@@ -215,7 +222,7 @@ public class ZooKeeperService : Watcher, IZooKeeperService
         }
     }
 
-    public async Task EnsurePathAsync(string znodePath, byte[] bytesToSet = null)
+    public async Task EnsurePathAsync(string znodePath, byte[]? bytesToSet = null)
     {
         var actionToPerform = $"ensure path {znodePath}";
         var succeeded = false;
@@ -225,7 +232,7 @@ public class ZooKeeperService : Watcher, IZooKeeperService
 
             try
             {
-                var znodeStat = await zookeeper.existsAsync(znodePath);
+                var znodeStat = await Session.existsAsync(znodePath);
                 if (znodeStat == null)
                 {
                     if (bytesToSet == null)
@@ -233,7 +240,7 @@ public class ZooKeeperService : Watcher, IZooKeeperService
                         bytesToSet = Encoding.UTF8.GetBytes("0");
                     }
 
-                    await zookeeper.createAsync(znodePath, bytesToSet, acl, CreateMode.PERSISTENT);
+                    await Session.createAsync(znodePath, bytesToSet, acl, CreateMode.PERSISTENT);
                 }
 
                 succeeded = true;
@@ -267,9 +274,9 @@ public class ZooKeeperService : Watcher, IZooKeeperService
             try
             {
                 var data = Encoding.UTF8.GetBytes("0");
-                var stat = await zookeeper.setDataAsync(groupEpochPath, data, currentEpoch);
+                var stat = await Session.setDataAsync(groupEpochPath, data, currentEpoch);
 
-                var dataRes = await zookeeper.getDataAsync(groupEpochPath, watcher);
+                var dataRes = await Session.getDataAsync(groupEpochPath, watcher);
                 if (dataRes.Stat.getVersion() == stat.getVersion())
                 {
                     return dataRes.Stat.getVersion();
@@ -314,7 +321,7 @@ public class ZooKeeperService : Watcher, IZooKeeperService
 
             try
             {
-                var dataResult = await zookeeper.getDataAsync(groupEpochPath);
+                var dataResult = await Session.getDataAsync(groupEpochPath);
                 return dataResult.Stat.getVersion();
             }
             catch (KeeperException.NoNodeException e)
@@ -345,7 +352,7 @@ public class ZooKeeperService : Watcher, IZooKeeperService
 
             try
             {
-                var childrenResult = await zookeeper.getChildrenAsync(groupClientsPath);
+                var childrenResult = await Session.getChildrenAsync(groupClientsPath);
                 var childrenPaths = childrenResult.Children.Select(x => $"{groupClientsPath}/{x}").ToList();
                 return new ClientsZnode
                 {
@@ -384,7 +391,7 @@ public class ZooKeeperService : Watcher, IZooKeeperService
 
             try
             {
-                var dataResult = await zookeeper.getDataAsync(groupStatusPath);
+                var dataResult = await Session.getDataAsync(groupStatusPath);
                 var status = RebalancingStatus.NotSet;
                 if (dataResult.Stat.getDataLength() > 0)
                 {
@@ -426,7 +433,7 @@ public class ZooKeeperService : Watcher, IZooKeeperService
             try
             {
                 var data = BitConverter.GetBytes((int)statusZnode.RebalancingStatus);
-                var stat = await zookeeper.setDataAsync(groupStatusPath, data, statusZnode.Version);
+                var stat = await Session.setDataAsync(groupStatusPath, data, statusZnode.Version);
                 return stat.getVersion();
             }
             catch (KeeperException.BadVersionException e)
@@ -462,7 +469,7 @@ public class ZooKeeperService : Watcher, IZooKeeperService
 
             try
             {
-                await zookeeper.createAsync(
+                await Session.createAsync(
                     $"{groupStoppedPath}/{clientId}",
                     Encoding.UTF8.GetBytes("0"),
                     acl,
@@ -507,7 +514,7 @@ public class ZooKeeperService : Watcher, IZooKeeperService
 
             try
             {
-                await zookeeper.deleteAsync($"{groupStoppedPath}/{clientId}");
+                await Session.deleteAsync($"{groupStoppedPath}/{clientId}");
                 succeeded = true;
             }
             catch (KeeperException.NoNodeException)
@@ -529,7 +536,7 @@ public class ZooKeeperService : Watcher, IZooKeeperService
         }
     }
 
-    public async Task<ResourcesZnode> GetResourcesAsync(Watcher childWatcher, Watcher dataWatcher)
+    public async Task<ResourcesZnode> GetResourcesAsync(Watcher? childWatcher, Watcher? dataWatcher)
     {
         var actionToPerform = "get the list of resources";
         while (true)
@@ -541,21 +548,21 @@ public class ZooKeeperService : Watcher, IZooKeeperService
                 DataResult dataResult;
                 if (dataWatcher != null)
                 {
-                    dataResult = await zookeeper.getDataAsync(groupResourcesPath, dataWatcher);
+                    dataResult = await Session.getDataAsync(groupResourcesPath, dataWatcher);
                 }
                 else
                 {
-                    dataResult = await zookeeper.getDataAsync(groupResourcesPath);
+                    dataResult = await Session.getDataAsync(groupResourcesPath);
                 }
 
                 ChildrenResult childrenResult;
                 if (childWatcher != null)
                 {
-                    childrenResult = await zookeeper.getChildrenAsync(groupResourcesPath, childWatcher);
+                    childrenResult = await Session.getChildrenAsync(groupResourcesPath, childWatcher);
                 }
                 else
                 {
-                    childrenResult = await zookeeper.getChildrenAsync(groupResourcesPath);
+                    childrenResult = await Session.getChildrenAsync(groupResourcesPath);
                 }
 
                 var resourcesZnodeData = JSONSerializer<ResourcesZnodeData>.DeSerialize(
@@ -608,7 +615,7 @@ public class ZooKeeperService : Watcher, IZooKeeperService
                 var data = Encoding.UTF8.GetBytes(
                     JSONSerializer<ResourcesZnodeData>.Serialize(resourcesZnode.ResourceAssignments)
                 );
-                var stat = await zookeeper.setDataAsync(groupResourcesPath, data, resourcesZnode.Version);
+                var stat = await Session.setDataAsync(groupResourcesPath, data, resourcesZnode.Version);
                 return stat.getVersion();
             }
             catch (KeeperException.BadVersionException e)
@@ -652,7 +659,7 @@ public class ZooKeeperService : Watcher, IZooKeeperService
                 var (exists, owner, version) = await GetResourceBarrierOwnerAsync(resource);
                 if (exists && owner.Equals(ownClientId))
                 {
-                    await zookeeper.deleteAsync($"{groupResourcesPath}/{resource}/barrier", version);
+                    await Session.deleteAsync($"{groupResourcesPath}/{resource}/barrier", version);
                 }
 
                 succeeded = true;
@@ -700,7 +707,7 @@ public class ZooKeeperService : Watcher, IZooKeeperService
 
             try
             {
-                await zookeeper.createAsync(
+                await Session.createAsync(
                     $"{groupResourcesPath}/{resource}/barrier",
                     Encoding.UTF8.GetBytes(ownClientId),
                     acl,
@@ -762,7 +769,7 @@ public class ZooKeeperService : Watcher, IZooKeeperService
 
             try
             {
-                var childrenResult = await zookeeper.getChildrenAsync(groupStoppedPath);
+                var childrenResult = await Session.getChildrenAsync(groupStoppedPath);
                 return childrenResult.Children;
             }
             catch (KeeperException.NoNodeException e)
@@ -796,7 +803,7 @@ public class ZooKeeperService : Watcher, IZooKeeperService
 
             try
             {
-                var stat = await zookeeper.existsAsync(groupEpochPath, watcher);
+                var stat = await Session.existsAsync(groupEpochPath, watcher);
                 if (stat == null)
                 {
                     // exists() returns null instead of throwing NoNodeException
@@ -838,7 +845,7 @@ public class ZooKeeperService : Watcher, IZooKeeperService
 
             try
             {
-                var dataResult = await zookeeper.getDataAsync(groupStatusPath, watcher);
+                var dataResult = await Session.getDataAsync(groupStatusPath, watcher);
                 var status = RebalancingStatus.NotSet;
                 if (dataResult.Stat.getDataLength() > 0)
                 {
@@ -883,7 +890,7 @@ public class ZooKeeperService : Watcher, IZooKeeperService
 
             try
             {
-                await zookeeper.getChildrenAsync(groupResourcesPath, watcher);
+                await Session.getChildrenAsync(groupResourcesPath, watcher);
                 succeeded = true;
             }
             catch (KeeperException.NoNodeException e)
@@ -917,7 +924,7 @@ public class ZooKeeperService : Watcher, IZooKeeperService
 
             try
             {
-                var data = await zookeeper.getDataAsync(groupResourcesPath, watcher);
+                var data = await Session.getDataAsync(groupResourcesPath, watcher);
                 return data.Stat.getVersion();
             }
             catch (KeeperException.NoNodeException e)
@@ -952,7 +959,7 @@ public class ZooKeeperService : Watcher, IZooKeeperService
 
             try
             {
-                await zookeeper.getChildrenAsync(groupClientsPath, watcher);
+                await Session.getChildrenAsync(groupClientsPath, watcher);
                 succeeded = true;
             }
             catch (KeeperException.NoNodeException e)
@@ -987,7 +994,7 @@ public class ZooKeeperService : Watcher, IZooKeeperService
 
             try
             {
-                await zookeeper.getDataAsync(siblingPath, watcher);
+                await Session.getDataAsync(siblingPath, watcher);
                 succeeded = true;
             }
             catch (KeeperException.NoNodeException e)
@@ -1030,7 +1037,7 @@ public class ZooKeeperService : Watcher, IZooKeeperService
         {
             try
             {
-                var acls = (await zookeeper.getACLAsync(znodePath)).Acls;
+                var acls = (await Session.getACLAsync(znodePath)).Acls;
                 if (acls.Any(x =>
                         x.getId().getScheme() == "world" &&
                         x.getId().getId() == "anyone" &&
@@ -1077,7 +1084,7 @@ public class ZooKeeperService : Watcher, IZooKeeperService
 
             try
             {
-                var dataResult = await zookeeper.getDataAsync($"{groupResourcesPath}/{resource}/barrier");
+                var dataResult = await Session.getDataAsync($"{groupResourcesPath}/{resource}/barrier");
                 return (true, Encoding.UTF8.GetString(dataResult.Data), dataResult.Stat.getVersion());
             }
             catch (KeeperException.NoNodeException)

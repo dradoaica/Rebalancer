@@ -29,7 +29,7 @@ public class Follower : Watcher, IFollower
     private readonly IZooKeeperService zooKeeperService;
     private bool ignoreWatches;
     private CancellationTokenSource rebalancingCts;
-    private Task rebalancingTask;
+    private Task? rebalancingTask;
     private string siblingId;
 
     // mutable state

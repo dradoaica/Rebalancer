@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Globalization;
 
 namespace Rebalancer.IntegrationTests.ZooKeeper.RandomisedTests.TestComponents;
 
@@ -20,7 +21,7 @@ public class ResourceMonitor
         if (unassigned.Any())
         {
             Console.WriteLine(
-                $"{DateTime.Now.ToString("hh:mm:ss,fff")}Unassigned resources: {string.Join(",", unassigned)}"
+                $"{DateTime.Now.ToString("HH:mm:ss,fff", CultureInfo.InvariantCulture)}Unassigned resources: {string.Join(",", unassigned)}"
             );
             return false;
         }
@@ -153,7 +154,9 @@ public class ResourceMonitor
         {
             if (assignmentEvents.TryDequeue(out var evnt))
             {
-                lines.Add($"{evnt.EventTime.ToString("hh:mm:ss,fff")}|{evnt.ClientId}|{evnt.Action}");
+                lines.Add(
+                    $"{evnt.EventTime.ToString("HH:mm:ss,fff", CultureInfo.InvariantCulture)}|{evnt.ClientId}|{evnt.Action}"
+                );
             }
             else
             {

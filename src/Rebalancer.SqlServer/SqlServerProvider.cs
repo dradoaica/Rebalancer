@@ -5,9 +5,9 @@ using Rebalancer.LeaseCoordination.Clients;
 using Rebalancer.LeaseCoordination.Leases;
 using Rebalancer.LeaseCoordination.Resources;
 using Rebalancer.SqlServer.Clients;
+using Rebalancer.SqlServer.Connections;
 using Rebalancer.SqlServer.Leases;
 using Rebalancer.SqlServer.Resources;
-using System;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -23,19 +23,20 @@ public class SqlServerProvider : IRebalancerProvider
 
     public SqlServerProvider(
         string connectionString,
-        IRebalancerLogger logger = null,
-        ILeaseService leaseService = null,
-        IResourceService resourceService = null,
-        IClientService clientService = null
+        IRebalancerLogger? logger = null,
+        ILeaseService? leaseService = null,
+        IResourceService? resourceService = null,
+        IClientService? clientService = null
     )
     {
         logger ??= new NullRebalancerLogger();
+        var names = new NameColumns(connectionString); // read once, shared by the three services (ADR-0048)
         provider = new LeaseCoordinatedProvider(
             "sqlserver",
             logger,
-            leaseService ?? new LeaseService(connectionString, logger),
-            resourceService ?? new ResourceService(connectionString),
-            clientService ?? new ClientService(connectionString)
+            leaseService ?? new LeaseService(connectionString, logger, names),
+            resourceService ?? new ResourceService(connectionString, names),
+            clientService ?? new ClientService(connectionString, names)
         );
     }
 
@@ -52,16 +53,9 @@ public class SqlServerProvider : IRebalancerProvider
 
     /// <summary>
     ///     Returns at once (ADR 0007): while assignment is pending the state is PendingAssignment and no resources are
-    ///     returned. To wait for an assignment use <see cref="RebalancerClient.WaitForAssignmentAsync" />.
+    ///     returned. To wait for an assignment use <see cref="RebalancerClient.WaitForAssignmentAsync" /> (ADR-0038).
     /// </summary>
     public AssignedResources GetAssignedResources() => provider.GetAssignedResources();
 
     public ClientState GetState() => provider.GetState();
-
-    /// <summary>Blocks the calling thread until the client is assigned, stopped or aborted, or the token is cancelled.</summary>
-    [Obsolete(
-        "Blocks a thread; use RebalancerClient.WaitForAssignmentAsync (ADR-0038). Removed in 7.0.",
-        DiagnosticId = "RBR0038"
-    )]
-    public AssignedResources GetAssignedResources(CancellationToken token) => provider.GetAssignedResources(token);
 }

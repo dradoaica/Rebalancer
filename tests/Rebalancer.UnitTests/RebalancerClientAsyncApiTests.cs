@@ -148,6 +148,8 @@ public sealed class RebalancerClientAsyncApiTests
                 await Task.Delay(Timeout.Infinite, token);
             }
         );
+        // counted across threads with Interlocked, read with Volatile.Read below
+        // ReSharper disable once AccessToModifiedClosure
         client.OnUnassignment += (_, _) => Interlocked.Increment(ref unassigned);
 
         await client.StartAsync("orders", new ClientOptions());

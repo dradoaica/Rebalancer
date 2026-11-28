@@ -54,18 +54,23 @@ internal static class RedisHash
 
     public static RedisValue Encode(object value) => JsonConvert.SerializeObject(value);
 
-    public static T Decode<T>(RedisValue value) => JsonConvert.DeserializeObject<T>(value);
+    // ADR-0044: the library never stores JSON null, so one read back is a corrupt value, not a missing one
+    public static T Decode<T>(RedisValue value) =>
+        JsonConvert.DeserializeObject<T>((string?)value ?? "null") is { } decoded ? decoded
+            : throw new JsonSerializationException(
+                $"Expected a {typeof(T).Name}, found {(value.IsNull ? "no value" : "null")}"
+            );
 
     /// <summary>
     ///     Like <see cref="Decode{T}" />, but null for a value that is not valid JSON of <typeparamref name="T" /> (e.g.
     ///     an operator's typo in a resource list), so one bad entry cannot stop a whole group.
     /// </summary>
-    public static T TryDecode<T>(RedisValue value)
+    public static T? TryDecode<T>(RedisValue value)
         where T : class
     {
         try
         {
-            return value.IsNullOrEmpty ? null : JsonConvert.DeserializeObject<T>(value);
+            return value.IsNullOrEmpty ? null : JsonConvert.DeserializeObject<T>(value.ToString());
         }
         catch (JsonException)
         {
@@ -76,7 +81,7 @@ internal static class RedisHash
     /// <summary>Redis server time, so lease and keep alive expiry do not depend on client clocks.</summary>
     public static async Task<DateTime> GetServerTimeAsync(IDatabase db)
     {
-        var time = (RedisResult[])await db.ExecuteAsync("TIME");
+        var time = (RedisResult[])(await db.ExecuteAsync("TIME"))!;
         return DateTimeOffset.FromUnixTimeSeconds((long)time[0]).UtcDateTime.AddTicks((long)time[1] * 10);
     }
 
@@ -90,7 +95,7 @@ internal static class RedisHash
         IDatabase db,
         RedisKey key,
         RedisValue field,
-        Func<T, DateTime, (T NewValue, TResult Result)> decide
+        Func<T?, DateTime, (T? NewValue, TResult Result)> decide
     )
         where T : class
     {

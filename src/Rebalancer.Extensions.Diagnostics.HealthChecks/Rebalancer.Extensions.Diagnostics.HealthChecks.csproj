@@ -3,7 +3,6 @@
     <PropertyGroup>
         <TargetFramework>net10.0</TargetFramework>
         <LangVersion>default</LangVersion>
-        <Nullable>enable</Nullable>
         <RootNamespace>Rebalancer.Extensions.Diagnostics.HealthChecks</RootNamespace>
         <Description>Microsoft.Extensions.Diagnostics.HealthChecks health check for a Rebalancer client (ADR-0023).</Description>
     </PropertyGroup>

@@ -51,7 +51,7 @@ ON CONFLICT (client_id) DO UPDATE
         await using var conn = await ConnectionHelper.GetOpenConnectionAsync(connectionString);
         await using var command = conn.CreateCommand();
         command.CommandText = @"SELECT client_id, last_keep_alive, client_status, coordinator_status, fencing_token,
-       clock_timestamp() AS time_now
+       clock_timestamp() AS time_now, resources
   FROM rbr.clients
  WHERE resource_group = @ResourceGroup
    AND (client_status = 0 OR client_status = 1)";
@@ -68,6 +68,8 @@ ON CONFLICT (client_id) DO UPDATE
                     CoordinatorStatus = (CoordinatorStatus)reader.GetInt16(3),
                     FencingToken = reader.GetInt32(4),
                     TimeNow = reader.GetDateTime(5),
+                    // ADR-0046: the current grant, so a rebalance can keep it
+                    AssignedResources = ResourceListText.Decode(reader.GetString(6)),
                 }
             );
         }
@@ -95,15 +97,8 @@ RETURNING client_status, coordinator_status, last_keep_alive, resources, fencing
                 LastKeepAlive = reader.GetDateTime(2),
                 // PRB-0007: a delayed start goes on only for the same grant (resources and token)
                 FencingToken = reader.GetInt32(4),
-                AssignedResources = reader.GetString(3)
-                    .Split(
-                        new[]
-                        {
-                            ',',
-                        },
-                        StringSplitOptions.RemoveEmptyEntries
-                    )
-                    .ToList(),
+                // PRB-0013: names with commas survive; 6.x's comma form reads unchanged
+                AssignedResources = ResourceListText.Decode(reader.GetString(3)),
             };
         }
 
@@ -163,12 +158,12 @@ RETURNING client_status, coordinator_status, last_keep_alive, resources, fencing
         await using var command = conn.CreateCommand();
         command.CommandText = $"SELECT {LeaseGuard}";
         AddLeaseGuardParameters(command, resourceGroup, coordinatorClientId, fencingToken);
-        return (bool)await command.ExecuteScalarAsync();
+        return (bool)(await command.ExecuteScalarAsync())!;
     }
 
     // resourceGroup null: no lease guard (the public IClientService members)
     public async Task<ModifyClientResult> StartActivityAsync(
-        string resourceGroup,
+        string? resourceGroup,
         Guid coordinatorClientId,
         int fencingToken,
         List<ClientStartRequest> clientStartRequests
@@ -203,7 +198,7 @@ RETURNING client_status, coordinator_status, last_keep_alive, resources, fencing
             command.Parameters.Clear();
             command.Parameters.AddWithValue("CoordinatorStatus", (short)CoordinatorStatus.ResourcesGranted);
             command.Parameters.AddWithValue("ClientId", request.ClientId);
-            command.Parameters.AddWithValue("Resources", string.Join(",", request.AssignedResources));
+            command.Parameters.AddWithValue("Resources", ResourceListText.Encode(request.AssignedResources));
             AddLeaseGuardParameters(command, resourceGroup, coordinatorClientId, fencingToken);
             if (await command.ExecuteNonQueryAsync() == 0)
             {
@@ -217,7 +212,7 @@ RETURNING client_status, coordinator_status, last_keep_alive, resources, fencing
 
     // resourceGroup null: no lease guard (the public IClientService members)
     public async Task<ModifyClientResult> StopActivityAsync(
-        string resourceGroup,
+        string? resourceGroup,
         Guid coordinatorClientId,
         int fencingToken,
         List<Client> clients
@@ -260,7 +255,7 @@ RETURNING client_status, coordinator_status, last_keep_alive, resources, fencing
     // @FencingToken always; the lease guard parameters only when resourceGroup is given
     private static void AddLeaseGuardParameters(
         NpgsqlCommand command,
-        string resourceGroup,
+        string? resourceGroup,
         Guid coordinatorClientId,
         int fencingToken
     )

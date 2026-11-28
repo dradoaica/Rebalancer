@@ -30,18 +30,18 @@ public class ZooKeeperProvider : IRebalancerProvider
     private bool aborted;
 
     // mutable state
-    private string clientId;
+    private string clientId = string.Empty;
     private int clientNumber;
-    private string clientPath;
-    private string currentResourceGroup;
+    private string clientPath = string.Empty;
+    private string currentResourceGroup = string.Empty;
     private int epoch;
-    private Task mainTask;
+    private Task mainTask = Task.CompletedTask;
     private TimeSpan onStartDelay;
-    private ResourceManager resourceManager;
+    private ResourceManager? resourceManager;
     private bool started;
     private ClientInternalState state;
     private bool stopped;
-    private string watchSiblingNodePath;
+    private string watchSiblingNodePath = string.Empty;
 
     /// <summary>Secures every znode this provider creates with <paramref name="acl" /> and the given credentials.</summary>
     /// <param name="zookeeperHosts">The ZooKeeper connection string.</param>
@@ -65,10 +65,10 @@ public class ZooKeeperProvider : IRebalancerProvider
         TimeSpan connectTimeout,
         TimeSpan minimumRebalancingInterval,
         RebalancingMode rebalancingMode,
-        IRebalancerLogger logger,
-        List<ACL> acl,
-        string authScheme,
-        byte[] authData
+        IRebalancerLogger? logger,
+        List<ACL>? acl,
+        string? authScheme,
+        byte[]? authData
     )
         : this(
             new ZooKeeperService(zookeeperHosts, acl, authScheme, authData),
@@ -95,7 +95,7 @@ public class ZooKeeperProvider : IRebalancerProvider
         TimeSpan connectTimeout,
         TimeSpan minimumRebalancingInterval,
         RebalancingMode rebalancingMode,
-        IRebalancerLogger logger
+        IRebalancerLogger? logger
     )
     {
         this.zooKeeperService = zooKeeperService ?? throw new ArgumentNullException(nameof(zooKeeperService));
@@ -107,6 +107,10 @@ public class ZooKeeperProvider : IRebalancerProvider
         this.minimumRebalancingInterval = minimumRebalancingInterval;
         rand = new Random(Guid.NewGuid().GetHashCode());
     }
+
+    // the state machine runs only after StartAsync created the resource manager
+    private ResourceManager StartedResourceManager =>
+        resourceManager ?? throw new InvalidOperationException("The client has not been started");
 
     public async Task StartAsync(
         string resourceGroup,
@@ -149,8 +153,9 @@ public class ZooKeeperProvider : IRebalancerProvider
 
     public AssignedResources GetAssignedResources()
     {
-        // PRB-0006: a terminated client reports why (Stopped or Aborted) and no resources
-        if (!started && (aborted || stopped))
+        // PRB-0006: a terminated client reports why (Stopped or Aborted) and no resources; ADR-0044: so does one not
+        // started yet (NotStarted), which failed with a NullReferenceException before 7.0
+        if (resourceManager == null || (!started && (aborted || stopped)))
         {
             return new AssignedResources
             {
@@ -169,7 +174,7 @@ public class ZooKeeperProvider : IRebalancerProvider
 
     public ClientState GetState()
     {
-        if (started)
+        if (started && resourceManager != null)
         {
             var assignmentState = resourceManager.GetAssignmentStatus();
             return GetState(assignmentState);
@@ -208,7 +213,7 @@ public class ZooKeeperProvider : IRebalancerProvider
                         {
                             case NewSessionResult.Established:
                                 // ADR-0028: a suspension belongs to the previous session
-                                resourceManager.Resume();
+                                StartedResourceManager.Resume();
                                 state = ClientInternalState.NoClientNode;
                                 break;
                             case NewSessionResult.TimeOut:
@@ -393,7 +398,7 @@ public class ZooKeeperProvider : IRebalancerProvider
         CancellationToken token,
         ClientOptions clientOptions,
         string message,
-        Exception e = null
+        Exception? e = null
     )
     {
         if (token.IsCancellationRequested)
@@ -597,7 +602,7 @@ public class ZooKeeperProvider : IRebalancerProvider
                 coordinator = new GB.Coordinator(
                     zooKeeperService,
                     logger,
-                    resourceManager,
+                    StartedResourceManager,
                     clientId,
                     minimumRebalancingInterval,
                     sessionTimeout / 3,
@@ -609,7 +614,7 @@ public class ZooKeeperProvider : IRebalancerProvider
                 coordinator = new RB.Coordinator(
                     zooKeeperService,
                     logger,
-                    resourceManager,
+                    StartedResourceManager,
                     clientId,
                     minimumRebalancingInterval,
                     sessionTimeout / 3,
@@ -621,7 +626,7 @@ public class ZooKeeperProvider : IRebalancerProvider
                 coordinator = new RB.Coordinator(
                     zooKeeperService,
                     logger,
-                    resourceManager,
+                    StartedResourceManager,
                     clientId,
                     minimumRebalancingInterval,
                     sessionTimeout / 3,
@@ -675,7 +680,7 @@ public class ZooKeeperProvider : IRebalancerProvider
                 follower = new GB.Follower(
                     zooKeeperService,
                     logger,
-                    resourceManager,
+                    StartedResourceManager,
                     clientId,
                     clientNumber,
                     watchSiblingNodePath,
@@ -688,7 +693,7 @@ public class ZooKeeperProvider : IRebalancerProvider
                 follower = new RB.Follower(
                     zooKeeperService,
                     logger,
-                    resourceManager,
+                    StartedResourceManager,
                     clientId,
                     clientNumber,
                     watchSiblingNodePath,
@@ -701,7 +706,7 @@ public class ZooKeeperProvider : IRebalancerProvider
                 follower = new RB.Follower(
                     zooKeeperService,
                     logger,
-                    resourceManager,
+                    StartedResourceManager,
                     clientId,
                     clientNumber,
                     watchSiblingNodePath,
@@ -731,7 +736,7 @@ public class ZooKeeperProvider : IRebalancerProvider
         }
     }
 
-    private async Task TerminateAsync(string terminationReason, bool abort, Exception abortException = null)
+    private async Task TerminateAsync(string terminationReason, bool abort, Exception? abortException = null)
     {
         try
         {
@@ -753,11 +758,11 @@ public class ZooKeeperProvider : IRebalancerProvider
             }
 
             await zooKeeperService.CloseSessionAsync();
-            await resourceManager.InvokeOnStopActionsAsync(clientId, "No role");
+            await StartedResourceManager.InvokeOnStopActionsAsync(clientId, "No role");
 
             if (abort)
             {
-                await resourceManager.InvokeOnAbortActionsAsync(
+                await StartedResourceManager.InvokeOnAbortActionsAsync(
                     clientId,
                     $"The client has aborted due to: {terminationReason}",
                     abortException

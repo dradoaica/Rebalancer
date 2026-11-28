@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 
@@ -11,7 +12,7 @@ public class ResourcesZnode
     }
 
     public ResourcesZnodeData ResourceAssignments { get; set; }
-    public List<string> Resources { get; set; }
+    public List<string> Resources { get; set; } = new();
     public int Version { get; set; }
 
     public bool HasResourceChange()
@@ -22,7 +23,7 @@ public class ResourcesZnode
         }
 
         return !ResourceAssignments.Assignments.Select(x => x.Resource)
-            .OrderBy(x => x)
-            .SequenceEqual(Resources.OrderBy(x => x));
+            .OrderBy(x => x, StringComparer.Ordinal)
+            .SequenceEqual(Resources.OrderBy(x => x, StringComparer.Ordinal));
     }
 }

@@ -11,7 +11,7 @@ public class Client
     }
 
     public Guid ClientId { get; set; }
-    public string ResourceGroup { get; set; }
+    public string ResourceGroup { get; set; } = string.Empty;
     public DateTime LastKeepAlive { get; set; }
     public DateTime TimeNow { get; set; }
     public ClientStatus ClientStatus { get; set; }

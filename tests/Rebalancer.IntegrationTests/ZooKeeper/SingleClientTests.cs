@@ -191,7 +191,8 @@ public class SingleClientTests : IDisposable
     }
 
     private bool ResourcesMatch(List<string> expectedRes, List<string> actualRes) =>
-        expectedRes.OrderBy(x => x).SequenceEqual(actualRes.OrderBy(x => x));
+        expectedRes.OrderBy(x => x, StringComparer.Ordinal)
+            .SequenceEqual(actualRes.OrderBy(x => x, StringComparer.Ordinal));
 
     private IRebalancerProvider GetResourceBarrierProvider() => new ZooKeeperProvider(
         ZkHelper.zooKeeperHosts,

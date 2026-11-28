@@ -24,7 +24,10 @@ public interface IClientService
     /// <remarks>
     ///     PRB-0012: the coordinator's stop barrier compares this time with <see cref="Client.LastKeepAlive" />. An
     ///     implementation that leaves <see cref="Client.TimeNow" /> unset cannot show the barrier that a follower is still
-    ///     starting its handlers; the coordinator logs a warning.
+    ///     starting its handlers; the coordinator logs a warning. ADR-0046 (7.0): the coordinator keeps resources with the
+    ///     clients whose records say <see cref="CoordinatorStatus.ResourcesGranted" />, from their
+    ///     <see cref="Client.AssignedResources" />; an implementation that returns an empty list there still works, without
+    ///     keeping resources in place. The list must not be null.
     /// </remarks>
     Task<List<Client>> GetActiveClientsAsync(string resourceGroup);
 

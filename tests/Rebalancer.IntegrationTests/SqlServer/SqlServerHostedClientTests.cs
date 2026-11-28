@@ -47,7 +47,7 @@ public sealed class SqlServerHostedClientTests
         await hostA.GetServices<IHostedService>().Single().StopAsync(CancellationToken.None);
         Assert.Empty(handlerA.Current);
         await WaitUntilAsync(
-            () => handlerB.Current.OrderBy(x => x).SequenceEqual(Resources),
+            () => handlerB.Current.OrderBy(x => x, StringComparer.Ordinal).SequenceEqual(Resources),
             "host B never took over host A's resource"
         );
 

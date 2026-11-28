@@ -1,22 +1,24 @@
 -- Rebalancer tables (SQL Server backend). Run in the Rebalancer database after RebalancerSchema.sql.
 -- Identifiers are not bracketed: none needs quoting, and formatters that do not know T-SQL split bracketed names.
+-- ADR-0048 (7.0): group and resource names are NVARCHAR, so any Unicode name survives; a resource's group (at most 100
+-- characters) and name (at most 350) fill QueuesPK's 900-byte key exactly. A database created before 7.0 is converted
+-- by upgrade/7.0-unicode-names.sql.
 
 CREATE TABLE RBR.Clients
 (
     ClientId          UNIQUEIDENTIFIER NOT NULL,
-    ResourceGroup     VARCHAR(100)     NOT NULL,
+    ResourceGroup     NVARCHAR(100)    NOT NULL,
     LastKeepAlive     DATETIME         NOT NULL,
     ClientStatus      TINYINT          NOT NULL,
     CoordinatorStatus TINYINT          NOT NULL,
-    Resources         VARCHAR(MAX
-) NOT NULL,
+    Resources         NVARCHAR(MAX)    NOT NULL,
     FencingToken      INT              NOT NULL,
     CONSTRAINT ConsumersPK PRIMARY KEY NONCLUSTERED (ClientId ASC)
 );
 
 CREATE TABLE RBR.ResourceGroups
 (
-    ResourceGroup          VARCHAR(100) NOT NULL,
+    ResourceGroup          NVARCHAR(100) NOT NULL,
     CoordinatorId          UNIQUEIDENTIFIER NULL,
     LastCoordinatorRenewal DATETIME NULL,
     CoordinatorServer      NCHAR(500) NULL,
@@ -29,8 +31,8 @@ CREATE TABLE RBR.ResourceGroups
 
 CREATE TABLE RBR.Resources
 (
-    ResourceGroup VARCHAR(100)  NOT NULL,
-    ResourceName  VARCHAR(1000) NOT NULL,
+    ResourceGroup NVARCHAR(100) NOT NULL,
+    ResourceName  NVARCHAR(350) NOT NULL,
     CONSTRAINT QueuesPK PRIMARY KEY CLUSTERED (ResourceGroup ASC, ResourceName ASC)
 );
 

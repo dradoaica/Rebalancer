@@ -34,7 +34,7 @@ internal class Coordinator
     private List<string> knownResources;
 
     // PRB-0007: this node's own share of the last grant, waiting for OnAssignmentDelay
-    private PendingStart pendingStart;
+    private PendingStart? pendingStart;
     private bool stoppedDueToInternalErrorFlag;
 
     public Coordinator(
@@ -90,20 +90,10 @@ internal class Coordinator
             return;
         }
 
-        var resourcesNow = (await resourceService.GetResourcesAsync(clientEvent.ResourceGroup)).OrderBy(x => x)
-            .ToList();
-        var clientsNow = await GetLiveClientsAsync(clientEvent, coordinatorClientId);
-        var clientIds = clientsNow.Select(x => x.ClientId).ToList();
-        clientIds.Add(coordinatorClientId);
-
-        if (clientsNow.Any(x => x.FencingToken > clientEvent.FencingToken))
-        {
-            await StepDownAsync(coordinatorClientId, clientEvent, onChangeActions);
-            return;
-        }
-
         // ADR-0014: expire records of nodes that stopped sending keep-alives long ago (guarded by the fencing token).
-        // Housekeeping only: a failure (e.g. a SQL login without DELETE) must not stop coordination.
+        // Housekeeping only: a failure (e.g. a SQL login without DELETE) must not stop coordination. Before the client
+        // read since 7.0: a record older than the retention is not live either way, and a client service may refuse to
+        // read a group because of such a record (Redis, ADR-0047: a 6.x record that was never stopped)
         try
         {
             await clientService.DeleteExpiredClientsAsync(
@@ -119,6 +109,19 @@ internal class Coordinator
                 coordinatorClientId.ToString(),
                 $"COORDINATOR: Could not expire stale client records: {e.Message}"
             );
+        }
+
+        var resourcesNow = (await resourceService.GetResourcesAsync(clientEvent.ResourceGroup))
+            .OrderBy(x => x, StringComparer.Ordinal)
+            .ToList();
+        var clientsNow = await GetLiveClientsAsync(clientEvent, coordinatorClientId);
+        var clientIds = clientsNow.Select(x => x.ClientId).ToList();
+        clientIds.Add(coordinatorClientId);
+
+        if (clientsNow.Any(x => x.FencingToken > clientEvent.FencingToken))
+        {
+            await StepDownAsync(coordinatorClientId, clientEvent, onChangeActions);
+            return;
         }
 
         if (self.ClientStatus == ClientStatus.Terminated || stoppedDueToInternalErrorFlag)
@@ -150,24 +153,25 @@ internal class Coordinator
                 token
             );
         }
-        else if (pendingStart != null)
+        else if (pendingStart is { } pending)
         {
-            await StartPendingIfDueAsync(coordinatorClientId, clientEvent, onChangeActions, token);
+            await StartPendingIfDueAsync(coordinatorClientId, pending, clientEvent, onChangeActions, token);
         }
     }
 
     // what makes this tick rebalance, as the debug line to log; null when nothing changed since the last rebalance
-    private string ChangeSinceLastRebalance(
+    private string? ChangeSinceLastRebalance(
         ClientEvent clientEvent,
         List<string> resourcesNow,
         List<Guid> clientIds,
         List<Client> clientsNow
     )
     {
-        if (!knownResources.OrderBy(x => x).SequenceEqual(resourcesNow.OrderBy(x => x)))
+        if (!knownResources.OrderBy(x => x, StringComparer.Ordinal)
+                .SequenceEqual(resourcesNow.OrderBy(x => x, StringComparer.Ordinal)))
         {
             return
-                $"Resource change: Old: {string.Join(",", knownResources.OrderBy(x => x))} New: {string.Join(",", resourcesNow.OrderBy(x => x))}";
+                $"Resource change: Old: {string.Join(",", knownResources.OrderBy(x => x, StringComparer.Ordinal))} New: {string.Join(",", resourcesNow.OrderBy(x => x, StringComparer.Ordinal))}";
         }
 
         if (!knownClientIds.OrderBy(x => x).SequenceEqual(clientIds.OrderBy(x => x)))
@@ -197,23 +201,24 @@ internal class Coordinator
     // PRB-0007: the own share starts on the first tick, under the lease that granted it, after OnAssignmentDelay
     private async Task StartPendingIfDueAsync(
         Guid coordinatorClientId,
+        PendingStart pending,
         ClientEvent clientEvent,
         OnChangeActions onChangeActions,
         CancellationToken token
     )
     {
-        if (pendingStart.FencingToken != clientEvent.FencingToken)
+        if (pending.FencingToken != clientEvent.FencingToken)
         {
             pendingStart = null;
             return;
         }
 
-        if (pendingStart.Elapsed < clientEvent.OnAssignmentDelay || token.IsCancellationRequested)
+        if (pending.Elapsed < clientEvent.OnAssignmentDelay || token.IsCancellationRequested)
         {
             return;
         }
 
-        var resourcesToStart = pendingStart.Resources;
+        var resourcesToStart = pending.Resources;
         pendingStart = null;
         await StartLocalHandlersAsync(coordinatorClientId, resourcesToStart, onChangeActions);
     }
@@ -301,6 +306,12 @@ internal class Coordinator
         logger.Info(coordinatorClientId.ToString(), "---------- Rebalancing triggered -----------");
         pendingStart = null;
 
+        // ADR-0046: what each node holds before the stop, so the new allocation can keep it there (the followers'
+        // records as read at the start of this tick; this node's own share from its store, which the stop clears)
+        var held = clients.Where(x => x.CoordinatorStatus == CoordinatorStatus.ResourcesGranted)
+            .ToDictionary(x => x.ClientId, x => x.AssignedResources.ToList());
+        held[coordinatorClientId] = store.GetResources().Resources;
+
         // request stop of all clients
         logger.Info(coordinatorClientId.ToString(), "COORDINATOR: Requested stop");
         if (clients.Any())
@@ -349,7 +360,7 @@ internal class Coordinator
             ? clientEvent.TickInterval : MaxBarrierPollInterval;
         var sinceStopRequest = Stopwatch.StartNew();
         var allClientsWaiting = false;
-        List<Client> clientsNow = null;
+        List<Client> clientsNow = [];
         while (!allClientsWaiting && !token.IsCancellationRequested)
         {
             await WaitFor(pollInterval, token);
@@ -402,42 +413,29 @@ internal class Coordinator
 
         if (allClientsWaiting)
         {
-            Queue<string> resourcesToAssign = new(resources);
-            List<ClientStartRequest> clientStartRequests = new();
-            var remainingClients = clientsNow.Count + 1;
-            var resourcesPerClient = Math.Max(1, resourcesToAssign.Count / remainingClients);
-
-            ClientStartRequest coordinatorRequest = new()
+            // ADR-0046: an even split that keeps as many resources as possible where they were
+            var order = new List<Guid>
             {
-                ClientId = coordinatorClientId,
+                coordinatorClientId,
             };
-            while (coordinatorRequest.AssignedResources.Count < resourcesPerClient && resourcesToAssign.Any())
-            {
-                coordinatorRequest.AssignedResources.Add(resourcesToAssign.Dequeue());
-            }
+            order.AddRange(clientsNow.Select(x => x.ClientId));
+            var allocation = StickyAllocation.Allocate(resources, order, held);
 
-            // first, and it must stay first: Redis writes the records one at a time and keeps those written before a
-            // failure (ADR-0036), so this node's record must not keep its earlier grant while a follower's has a new one
-            clientStartRequests.Add(coordinatorRequest);
-            remainingClients--;
-
-            foreach (var client in clientsNow)
-            {
-                resourcesPerClient = Math.Max(1, resourcesToAssign.Count / remainingClients);
-
-                ClientStartRequest request = new()
-                {
-                    ClientId = client.ClientId,
-                };
-
-                while (request.AssignedResources.Count < resourcesPerClient && resourcesToAssign.Any())
-                {
-                    request.AssignedResources.Add(resourcesToAssign.Dequeue());
-                }
-
-                clientStartRequests.Add(request);
-                remainingClients--;
-            }
+            // the coordinator's request first, and it must stay first: Redis writes the records one at a time and keeps
+            // those written before a failure (ADR-0036), so this node's record must not keep its earlier grant while a
+            // follower's has a new one
+            var clientStartRequests = order.Select(x =>
+                    {
+                        var request = new ClientStartRequest
+                        {
+                            ClientId = x,
+                        };
+                        request.AssignedResources.AddRange(allocation[x]);
+                        return request;
+                    }
+                )
+                .ToList();
+            var coordinatorRequest = clientStartRequests[0];
 
             if (token.IsCancellationRequested)
             {
@@ -495,7 +493,7 @@ internal class Coordinator
     // waits for this node too; the leadership task then asks for the lease again.
     private async Task StepDownAsync(Guid coordinatorClientId, ClientEvent clientEvent, OnChangeActions onChangeActions)
     {
-        clientEvent.CoordinatorToken.FencingTokenViolation = true;
+        clientEvent.CoordinatorToken!.FencingTokenViolation = true; // a coordinator's event always carries one
         pendingStart = null;
         logger.Info(coordinatorClientId.ToString(), "COORDINATOR: Fenced out by a newer coordinator, stepping down");
         localActivity.StopIfAssigned(onChangeActions);

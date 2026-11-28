@@ -24,6 +24,16 @@ public sealed class RebalancerClientHealthCheckTests
         Assert.Equal(HealthStatus.Unhealthy, (await CheckAsync(check)).Status);
     }
 
+    // independent review of 7.0, finding 7: 0 is no longer a state (ADR-0045); a custom provider reporting it is not healthy
+    [Theory]
+    [InlineData(0)]
+    [InlineData(6)]
+    public async Task AValueNoStateHas_IsUnhealthy(int value)
+    {
+        var (check, _, _) = await StartedAsync((ClientState)value);
+        Assert.Equal(HealthStatus.Unhealthy, (await CheckAsync(check)).Status);
+    }
+
     [Fact]
     public async Task Assigned_IsHealthy()
     {

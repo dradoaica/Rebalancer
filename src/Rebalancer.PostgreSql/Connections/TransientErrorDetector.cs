@@ -10,7 +10,7 @@ namespace Rebalancer.PostgreSql.Connections;
 /// </summary>
 internal static class TransientErrorDetector
 {
-    public static bool IsTransient(Exception ex)
+    public static bool IsTransient(Exception? ex)
     {
         switch (ex)
         {
@@ -28,11 +28,6 @@ internal static class TransientErrorDetector
 
     internal static bool IsTransientSqlState(string sqlState)
     {
-        if (sqlState == null)
-        {
-            return false;
-        }
-
         // class 08: connection exception
         if (sqlState.StartsWith("08", StringComparison.Ordinal))
         {

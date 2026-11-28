@@ -1,18 +1,19 @@
+using Newtonsoft.Json;
 using Rebalancer.Core;
 using Rebalancer.LeaseCoordination.Clients;
 using Rebalancer.Redis;
 using Rebalancer.Redis.Clients;
 using Rebalancer.Redis.Utils;
 using StackExchange.Redis;
-using StackExchange.Redis.DataTypes.Collections;
 using Testcontainers.Redis;
 using Xunit;
 
 namespace Rebalancer.IntegrationTests.Redis;
 
 /// <summary>
-///     Requires Docker. ADR-0014 (stale client records expire, guarded by the coordinator's fencing token) and
-///     ADR-0015 (one client hash per resource group; 2.x entries move over, groups are isolated) against a real Redis.
+///     Requires Docker. ADR-0014 (stale client records expire, guarded by the coordinator's fencing token), ADR-0015
+///     (one client hash per resource group) and ADR-0047 (one field per attribute of a record; 6.x records refused while
+///     live and expired when old; the 2.x migration is gone since 7.0) against a real Redis.
 /// </summary>
 public sealed class RedisClientRecordTests
 {
@@ -36,7 +37,7 @@ public sealed class RedisClientRecordTests
         var live = Guid.NewGuid();
         await new ClientService(db).CreateClientAsync(group, live);
         var stale = Guid.NewGuid();
-        await SeedClientAsync(db, RedisHash.GroupKey("Clients", group), stale, group, DateTime.UtcNow.AddHours(-1));
+        await SeedRecordAsync(db, RedisHash.GroupKey("Clients", group), stale, DateTime.UtcNow.AddHours(-1));
 
         Assert.Equal(
             0,
@@ -44,70 +45,77 @@ public sealed class RedisClientRecordTests
         ); // stale token
         Assert.Equal(1, await coordinatorService.DeleteExpiredClientsAsync(group, coordinator, 3, Retention));
 
-        var remaining =
-            (await db.HashKeysAsync(RedisHash.GroupKey("Clients", group))).Select(x => RedisHash.Decode<Guid>(x));
         Assert.Equal(
             new[]
             {
                 coordinator, live,
-            }.OrderBy(x => x),
-            remaining.OrderBy(x => x)
+            }.Order(),
+            await ClientIdsAsync(db, RedisHash.GroupKey("Clients", group))
         );
     }
 
+    // ADR-0047: a 7.0 coordinator does not act while its group has a 6.x record that is not stopped, however old: it
+    // cannot tell a paused 6.x node to stop, so that node could resume with its grant. A stopped (Terminated) 6.x record
+    // does not block, and an old one stops blocking once it has expired
     [SkippableTheory]
     [MemberData(nameof(DockerSupport.RedisServers), MemberType = typeof(DockerSupport))]
-    public async Task LegacyEntriesOfTheGroupMoveToItsOwnHash_AndOtherGroupsAreUntouched(string image)
+    public async Task AnUnstopped6xRecord_MakesTheCoordinatorRefuseTheGroup_UntilItIsExpired(string image)
     {
         Skip.IfNot(DockerSupport.IsDockerAvailable(), "Docker is not available.");
         await using var redis = new RedisBuilder(image).Build();
         await redis.StartAsync();
         using var mux = await ConnectionMultiplexer.ConnectAsync(redis.GetConnectionString());
         var db = mux.GetDatabase();
+        const string group = "orders";
         var coordinator = Guid.NewGuid();
-        SeedLease(db, "orders", coordinator, 1);
-
-        // 2.x layout: every group's clients in one hash, written by the same library 2.x used
-        var legacy = new RedisDictionary<Guid, Client>(db, "RBR:Clients");
-        var orders1 = Guid.NewGuid();
-        var orders2 = Guid.NewGuid();
-        var invoices = Guid.NewGuid();
-        foreach (var (id, group) in new[]
-                 {
-                     (orders1, "orders"), (orders2, "orders"), (invoices, "invoices"),
-                 })
-        {
-            legacy[id] = new Client
-            {
-                ClientId = id,
-                ResourceGroup = group,
-                LastKeepAlive = DateTime.UtcNow,
-            };
-        }
-
+        SeedLease(db, group, coordinator, 1); // keep-alive expiry 60 s
         var service = new ClientService(db);
-        await service.CreateClientAsync("orders", coordinator);
-        await service.DeleteExpiredClientsAsync("orders", coordinator, 1, Retention);
+        await service.CreateClientAsync(group, coordinator);
+        var key = RedisHash.GroupKey("Clients", group);
+        var node6x = Guid.NewGuid();
 
-        var orders = (await db.HashKeysAsync("RBR:Clients:orders")).Select(x => RedisHash.Decode<Guid>(x)).ToHashSet();
-        Assert.Superset(
-            new HashSet<Guid>
-            {
-                orders1,
-                orders2,
-                coordinator,
-            },
-            orders
-        );
-        Assert.Equal(
-            new[]
-            {
-                invoices,
-            },
-            legacy.Keys
-        ); // the other group's legacy entry is untouched
-        Assert.False(await db.KeyExistsAsync("RBR:Clients:invoices"));
-        Assert.Empty(await new ClientService(db).GetActiveClientsAsync("invoices")); // groups do not see each other
+        await SeedLegacyRecordAsync(db, key, node6x, group, DateTime.UtcNow);
+        var refused = await Assert.ThrowsAsync<RebalancerException>(() => service.GetActiveClientsAsync(group));
+        Assert.Contains(node6x.ToString(), refused.Message);
+
+        // paused for longer than the keep-alive expiry, with its grant: still refused
+        await SeedLegacyRecordAsync(db, key, node6x, group, DateTime.UtcNow.AddMinutes(-2));
+        await Assert.ThrowsAsync<RebalancerException>(() => service.GetActiveClientsAsync(group));
+
+        // stopped: no longer blocks
+        await SeedLegacyRecordAsync(db, key, node6x, group, DateTime.UtcNow, ClientStatus.Terminated);
+        Assert.Equal([coordinator,], (await service.GetActiveClientsAsync(group)).Select(x => x.ClientId));
+
+        // a 6.x node that no longer runs: its record expires after the retention, then the group is coordinated again
+        await SeedLegacyRecordAsync(db, key, node6x, group, DateTime.UtcNow.AddMinutes(-2));
+        Assert.Equal(1, await service.DeleteExpiredClientsAsync(group, coordinator, 1, TimeSpan.FromMinutes(1)));
+        Assert.Equal([coordinator,], (await service.GetActiveClientsAsync(group)).Select(x => x.ClientId));
+    }
+
+    // ADR-0047: 6.x records older than the retention are deleted like 7.0 ones, under the same lease guard
+    [SkippableTheory]
+    [MemberData(nameof(DockerSupport.RedisServers), MemberType = typeof(DockerSupport))]
+    public async Task AnOld6xRecord_IsExpired_OnlyWhileTheCoordinatorHoldsTheLease(string image)
+    {
+        Skip.IfNot(DockerSupport.IsDockerAvailable(), "Docker is not available.");
+        await using var redis = new RedisBuilder(image).Build();
+        await redis.StartAsync();
+        using var mux = await ConnectionMultiplexer.ConnectAsync(redis.GetConnectionString());
+        var db = mux.GetDatabase();
+        const string group = "orders";
+        var coordinator = Guid.NewGuid();
+        SeedLease(db, group, coordinator, 3);
+        var service = new ClientService(db);
+        await service.CreateClientAsync(group, coordinator);
+        var key = RedisHash.GroupKey("Clients", group);
+        var old6x = Guid.NewGuid();
+        await SeedLegacyRecordAsync(db, key, old6x, group, DateTime.UtcNow.AddHours(-1));
+
+        Assert.Equal(0, await service.DeleteExpiredClientsAsync(group, coordinator, 2, Retention)); // stale token
+        Assert.True(await db.HashExistsAsync(key, RedisHash.Encode(old6x)));
+        Assert.Equal(1, await service.DeleteExpiredClientsAsync(group, coordinator, 3, Retention));
+        Assert.False(await db.HashExistsAsync(key, RedisHash.Encode(old6x)));
+        Assert.Equal([coordinator,], await ClientIdsAsync(db, key));
     }
 
     [SkippableTheory]
@@ -123,13 +131,7 @@ public sealed class RedisClientRecordTests
         var coordinator = Guid.NewGuid();
         SeedLease(adminDb, group, coordinator, 1);
         var stale = Guid.NewGuid();
-        await SeedClientAsync(
-            adminDb,
-            RedisHash.GroupKey("Clients", group),
-            stale,
-            group,
-            DateTime.UtcNow.AddHours(-1)
-        );
+        await SeedRecordAsync(adminDb, RedisHash.GroupKey("Clients", group), stale, DateTime.UtcNow.AddHours(-1));
 
         // the documented minimal per-group user: no access to the 2.x hash Dictionary:RBR:Clients
         await CreateMinimalGroupUserAsync(adminDb, "orders");
@@ -213,11 +215,11 @@ public sealed class RedisClientRecordTests
         );
     }
 
-    // ADR-0037: the scripts never re-encode a record (Lua's cjson turns [] into {}); what they write is Newtonsoft's
-    // text with the other writers' fields filled in, so 5.x nodes and Newtonsoft read it, whatever the resource names
+    // ADR-0047: a record is one field per attribute; the scripts write single fields and never encode a record, and
+    // the resource list is a JSON array of strings, whatever the names
     [SkippableTheory]
     [MemberData(nameof(DockerSupport.RedisServers), MemberType = typeof(DockerSupport))]
-    public async Task RecordsWrittenByTheScripts_StayNewtonsoftJson(string image)
+    public async Task RecordsAreOneFieldPerAttribute(string image)
     {
         Skip.IfNot(DockerSupport.IsDockerAvailable(), "Docker is not available.");
         await using var redis = new RedisBuilder(image).Build();
@@ -233,13 +235,18 @@ public sealed class RedisClientRecordTests
         await service.CreateClientAsync(group, node);
         var key = RedisHash.GroupKey("Clients", group);
 
-        async Task<string> Raw()
+        async Task<Dictionary<string, string>> Fields()
         {
-            return (await db.HashGetAsync(key, RedisHash.Encode(node)))!;
+            return (await db.HashGetAllAsync(key)).ToDictionary(x => (string)x.Name!, x => (string)x.Value!);
         }
 
-        List<string> names = ["quote\"d", "50%", "x]y[z", "back\\slash", "ünïcode", "",];
+        Assert.Equal(
+            ["coordinator", "keepalive", "resources", "status", "token",],
+            (await Fields()).Keys.Select(x => x[(node.ToString("D").Length + 1)..]).Order()
+        );
+        Assert.Equal("[]", (await Fields())[$"{node:D}:resources"]);
 
+        List<string> names = ["quote\"d", "50%", "x]y[z", "back\\slash", "ünïcode", "", "a,b",];
         await service.SetClientStatusAsync(node, ClientStatus.Active);
         Assert.Equal(
             ModifyClientResult.Ok,
@@ -258,19 +265,21 @@ public sealed class RedisClientRecordTests
         );
         var granted = await service.KeepAliveAsync(node);
         Assert.Equal(names, granted.AssignedResources);
-        Assert.Equal(ClientStatus.Active, granted.ClientStatus); // kept by the coordinator's write
+        Assert.Equal(ClientStatus.Active, granted.ClientStatus); // not touched by the coordinator's write
         Assert.Equal(CoordinatorStatus.ResourcesGranted, granted.CoordinatorStatus);
         Assert.Equal(3, granted.FencingToken);
-        Assert.Equal(RedisHash.Encode(RedisHash.Decode<Client>(await Raw())), (RedisValue)await Raw());
+        var fields = await Fields();
+        Assert.Equal(((int)ClientStatus.Active).ToString(), fields[$"{node:D}:status"]);
+        Assert.Equal("3", fields[$"{node:D}:token"]);
+        Assert.Equal(names, JsonConvert.DeserializeObject<List<string>>(fields[$"{node:D}:resources"]));
 
         await fenced.ResetClientAsync(node);
         var reset = await service.KeepAliveAsync(node);
-        Assert.Contains("\"AssignedResources\":[]", await Raw());
         Assert.Empty(reset.AssignedResources);
         Assert.Equal(ClientStatus.Waiting, reset.ClientStatus);
         Assert.Equal(3, reset.FencingToken); // kept by the reset
         Assert.True(reset.LastKeepAlive >= granted.LastKeepAlive);
-        Assert.Equal(RedisHash.Encode(RedisHash.Decode<Client>(await Raw())), (RedisValue)await Raw());
+        Assert.Equal(5, (await Fields()).Count);
     }
 
     // TM-0003 revision 7 (ADR-0037): a script runs under the caller's ACL, so the per-group user cannot reach another
@@ -429,9 +438,7 @@ public sealed class RedisClientRecordTests
 
         // a newer coordinator already wrote this record
         var key = RedisHash.GroupKey("Clients", group);
-        var newer = RedisHash.Decode<Client>(await db.HashGetAsync(key, RedisHash.Encode(fencedOut)));
-        newer.FencingToken = 4;
-        await db.HashSetAsync(key, RedisHash.Encode(fencedOut), RedisHash.Encode(newer));
+        await db.HashSetAsync(key, $"{fencedOut:D}:token", 4);
 
         Assert.Equal(
             ModifyClientResult.FencingTokenViolation,
@@ -484,7 +491,26 @@ public sealed class RedisClientRecordTests
             )
         );
 
-    private static Task SeedClientAsync(IDatabase db, RedisKey key, Guid id, string group, DateTime lastKeepAlive) =>
+    // a 7.0 record (ADR-0047), as CreateClientAsync writes it, with the given keep-alive
+    private static Task SeedRecordAsync(IDatabase db, RedisKey key, Guid id, DateTime lastKeepAlive) =>
+        db.HashSetAsync(
+            key,
+            [
+                new HashEntry($"{id:D}:keepalive", lastKeepAlive.Ticks), new HashEntry($"{id:D}:status", 0),
+                new HashEntry($"{id:D}:coordinator", 1), new HashEntry($"{id:D}:token", 1),
+                new HashEntry($"{id:D}:resources", "[]"),
+            ]
+        );
+
+    // a 6.x record: one field named after the JSON-encoded client id, the whole record as Newtonsoft JSON
+    private static Task SeedLegacyRecordAsync(
+        IDatabase db,
+        RedisKey key,
+        Guid id,
+        string group,
+        DateTime lastKeepAlive,
+        ClientStatus status = ClientStatus.Active
+    ) =>
         db.HashSetAsync(
             key,
             RedisHash.Encode(id),
@@ -494,7 +520,18 @@ public sealed class RedisClientRecordTests
                     ClientId = id,
                     ResourceGroup = group,
                     LastKeepAlive = lastKeepAlive,
+                    ClientStatus = status,
+                    CoordinatorStatus = CoordinatorStatus.ResourcesGranted,
+                    FencingToken = 1,
                 }
             )
         );
+
+    // the ids of the 7.0 records in a group hash
+    private static async Task<List<Guid>> ClientIdsAsync(IDatabase db, RedisKey key) =>
+        (await db.HashKeysAsync(key)).Select(x => (string)x!)
+        .Where(x => x.EndsWith(":token"))
+        .Select(x => Guid.Parse(x[..x.IndexOf(':')]))
+        .Order()
+        .ToList();
 }

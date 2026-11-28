@@ -27,10 +27,12 @@ SELECT GETUTCDATE() AS [TimeNow];";
 
     private readonly string connectionString;
     private readonly IRebalancerLogger logger;
+    private readonly NameColumns names;
 
-    public LeaseService(string connectionString, IRebalancerLogger logger)
+    public LeaseService(string connectionString, IRebalancerLogger logger, NameColumns? names = null)
     {
         this.connectionString = connectionString;
+        this.names = names ?? new NameColumns(connectionString);
         this.logger = logger;
     }
 
@@ -47,7 +49,7 @@ SELECT GETUTCDATE() AS [TimeNow];";
             {
                 command.CommandText = LockGroupRow;
                 command.Parameters.AddWithValue("@ClientId", acquireLeaseRequest.ClientId);
-                command.Parameters.Add("@ResourceGroup", SqlDbType.VarChar, 100).Value =
+                command.Parameters.Add("@ResourceGroup", await names.TypeAsync(), 100).Value =
                     acquireLeaseRequest.ResourceGroup;
 
                 var rg = await ReadLockedGroupAsync(command, acquireLeaseRequest.ResourceGroup);
@@ -90,7 +92,7 @@ SELECT GETUTCDATE() AS [TimeNow];";
                     command.Parameters.AddWithValue("@ClientId", acquireLeaseRequest.ClientId);
                     command.Parameters.AddWithValue("@FencingToken", response.Lease.FencingToken);
                     command.Parameters.Add("@Server", SqlDbType.NVarChar, 500).Value = Environment.MachineName;
-                    command.Parameters.Add("@ResourceGroup", SqlDbType.VarChar, 100).Value =
+                    command.Parameters.Add("@ResourceGroup", await names.TypeAsync(), 100).Value =
                         acquireLeaseRequest.ResourceGroup;
                     await command.ExecuteNonQueryAsync();
                 }
@@ -140,7 +142,7 @@ SELECT GETUTCDATE() AS [TimeNow];";
             {
                 command.CommandText = LockGroupRow;
                 command.Parameters.AddWithValue("@ClientId", renewLeaseRequest.ClientId);
-                command.Parameters.Add("@ResourceGroup", SqlDbType.VarChar, 100).Value =
+                command.Parameters.Add("@ResourceGroup", await names.TypeAsync(), 100).Value =
                     renewLeaseRequest.ResourceGroup;
 
                 var rg = await ReadLockedGroupAsync(command, renewLeaseRequest.ResourceGroup);
@@ -180,7 +182,7 @@ SELECT GETUTCDATE() AS [TimeNow];";
                     command.CommandText = @"UPDATE [RBR].[ResourceGroups]
    SET [LastCoordinatorRenewal] = GETUTCDATE()
  WHERE ResourceGroup = @ResourceGroup";
-                    command.Parameters.Add("@ResourceGroup", SqlDbType.VarChar, 100).Value =
+                    command.Parameters.Add("@ResourceGroup", await names.TypeAsync(), 100).Value =
                         renewLeaseRequest.ResourceGroup;
                     await command.ExecuteNonQueryAsync();
                 }
@@ -225,7 +227,7 @@ SELECT GETUTCDATE() AS [TimeNow];";
  WHERE ResourceGroup = @ResourceGroup
 AND [CoordinatorId] = @ClientId
 AND [FencingToken] = @FencingToken";
-            command.Parameters.Add("@ResourceGroup", SqlDbType.VarChar, 100).Value =
+            command.Parameters.Add("@ResourceGroup", await names.TypeAsync(), 100).Value =
                 relinquishLeaseRequest.ResourceGroup;
             command.Parameters.AddWithValue("@ClientId", relinquishLeaseRequest.ClientId);
             command.Parameters.AddWithValue("@FencingToken", relinquishLeaseRequest.FencingToken);
@@ -233,9 +235,9 @@ AND [FencingToken] = @FencingToken";
         }
     }
 
-    private async Task<ResourceGroup> ReadLockedGroupAsync(SqlCommand command, string resourceGroup)
+    private async Task<ResourceGroup?> ReadLockedGroupAsync(SqlCommand command, string resourceGroup)
     {
-        ResourceGroup rg = null;
+        ResourceGroup? rg = null;
         using var reader = await command.ExecuteReaderAsync();
         if (await reader.ReadAsync())
         {
@@ -293,6 +295,6 @@ AND [FencingToken] = @FencingToken";
             return string.Empty;
         }
 
-        return reader[key].ToString();
+        return data.ToString() ?? string.Empty;
     }
 }

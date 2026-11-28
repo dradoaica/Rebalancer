@@ -8,7 +8,7 @@ namespace Rebalancer.Core;
 /// </summary>
 public sealed class OnAbortedArgs : EventArgs
 {
-    public OnAbortedArgs(string abortReason, Exception exception)
+    public OnAbortedArgs(string abortReason, Exception? exception)
     {
         AbortReason = abortReason;
         Exception = exception;
@@ -18,5 +18,5 @@ public sealed class OnAbortedArgs : EventArgs
     public string AbortReason { get; }
 
     /// <summary>The exception that caused the event; null when the provider has none (e.g. "Unknown shutdown reason").</summary>
-    public Exception Exception { get; }
+    public Exception? Exception { get; }
 }

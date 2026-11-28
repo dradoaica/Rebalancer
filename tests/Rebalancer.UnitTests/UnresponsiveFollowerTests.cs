@@ -135,7 +135,7 @@ public sealed class UnresponsiveFollowerTests
             new ResourceGroupStore()
         ).ExecuteCoordinatorRoleAsync(coordinator, evt, new OnChangeActions(), CancellationToken.None);
 
-        Assert.False(evt.CoordinatorToken.FencingTokenViolation);
+        Assert.False(evt.CoordinatorToken!.FencingTokenViolation);
         Assert.Contains("r1", table.Rows[coordinator].AssignedResources); // the rebalance completed
     }
 

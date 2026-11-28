@@ -9,18 +9,17 @@ using System.Threading.Tasks;
 
 namespace Rebalancer.Redis.Clients;
 
+/// <summary>
+///     The client records of a Redis group: one hash per group (ADR-0015, ADR-0020), one field per attribute of a
+///     record (ADR-0047, <see cref="RedisClientRecord" />), every conditional write a script (ADR-0037).
+/// </summary>
 internal class ClientService : IClientService, IFencedClientService
 {
-    // the 2.x migration's transaction only; the other writes are scripts that other writes cannot abort (ADR-0037)
-    private const int MaxCompareAndSetAttempts = 10;
-
-    // 2.x kept every group's clients in one hash; 3.0 uses one hash per group and moves old entries over (ADR-0015)
-    private static readonly RedisKey LegacyClientsKey = RedisHash.DictionaryKey("Clients");
     private readonly IDatabase cache;
 
     // one provider, one resource group: set when this provider's client registers
     private RedisKey? clientsKey;
-    private int? legacyMigrationDoneForFencingToken;
+    private string resourceGroupName = string.Empty;
 
     public ClientService(IDatabase cache)
     {
@@ -30,35 +29,32 @@ internal class ClientService : IClientService, IFencedClientService
     private RedisKey ClientsKey =>
         clientsKey ?? throw new RebalancerException("No client has registered with this service");
 
+    // one HSET of all five fields: the record appears whole
     public async Task CreateClientAsync(string resourceGroup, Guid clientId)
     {
         clientsKey = RedisHash.GroupKey("Clients", resourceGroup);
+        resourceGroupName = resourceGroup;
         var now = await RedisHash.GetServerTimeAsync(cache);
-        await cache.HashSetAsync(
-            ClientsKey,
-            RedisHash.Encode(clientId),
-            RedisHash.Encode(
-                new Client
-                {
-                    ClientId = clientId,
-                    ResourceGroup = resourceGroup,
-                    LastKeepAlive = now,
-                    ClientStatus = ClientStatus.Waiting,
-                    CoordinatorStatus = CoordinatorStatus.StopActivity,
-                    FencingToken = 1,
-                }
-            )
-        );
+        await cache.HashSetAsync(ClientsKey, RedisClientRecord.NewRecord(clientId, now));
     }
 
+    /// <exception cref="RebalancerException">
+    ///     ADR-0047: the group has a 6.x record that is not stopped. 6.x and 7.0 nodes
+    ///     cannot see each other's records, so a 7.0 coordinator must not act while a 6.x node may still process resources;
+    ///     upgrade every node of a Redis group at once.
+    /// </exception>
     public async Task<List<Client>> GetActiveClientsAsync(string resourceGroup)
     {
-        var values = await cache.HashValuesAsync(RedisHash.GroupKey("Clients", resourceGroup));
+        var entries = await cache.HashGetAllAsync(RedisHash.GroupKey("Clients", resourceGroup));
         var now = await RedisHash.GetServerTimeAsync(cache);
-        var clients = values.Select(RedisHash.Decode<Client>)
-            .Where(x => x.ResourceGroup == resourceGroup &&
-                        (x.ClientStatus == ClientStatus.Waiting || x.ClientStatus == ClientStatus.Active)
-            )
+        var (records, legacy) = RedisClientRecord.Parse(entries, resourceGroup);
+        if (legacy.Count > 0)
+        {
+            RefuseUnstoppedLegacyRecords(resourceGroup, legacy);
+        }
+
+        var clients = records.Select(x => x.Client)
+            .Where(x => x.ClientStatus == ClientStatus.Waiting || x.ClientStatus == ClientStatus.Active)
             .ToList();
         clients.ForEach(x => x.TimeNow = now);
         return clients;
@@ -69,12 +65,13 @@ internal class ClientService : IClientService, IFencedClientService
     {
         var key = clientsKey ?? throw new ClientNotFoundException(clientId);
         var now = await RedisHash.GetServerTimeAsync(cache);
-        var record = await RedisScripts.KeepAliveAsync(cache, key, RedisHash.Encode(clientId), now);
-        return record.IsNull ? throw new ClientNotFoundException(clientId) : RedisHash.Decode<Client>(record);
+        var values = await RedisScripts.KeepAliveAsync(cache, key, clientId, now.Ticks);
+        return values == null ? throw new ClientNotFoundException(clientId)
+            : RedisClientRecord.FromValues(clientId, resourceGroupName, values);
     }
 
     public Task SetClientStatusAsync(Guid clientId, ClientStatus clientStatus) =>
-        RedisScripts.SetStatusAsync(cache, ClientsKey, RedisHash.Encode(clientId), (int)clientStatus);
+        RedisScripts.SetStatusAsync(cache, ClientsKey, clientId, (int)clientStatus);
 
     public Task<ModifyClientResult> StartActivityAsync(
         int fencingToken,
@@ -86,7 +83,7 @@ internal class ClientService : IClientService, IFencedClientService
         StopActivityAsync(null, Guid.Empty, fencingToken, clients);
 
     public async Task DeleteClientAsync(Guid clientId) =>
-        await cache.HashDeleteAsync(ClientsKey, RedisHash.Encode(clientId));
+        await cache.HashDeleteAsync(ClientsKey, RedisClientRecord.AllFields(clientId));
 
     public async Task<int> DeleteExpiredClientsAsync(
         string resourceGroup,
@@ -95,47 +92,53 @@ internal class ClientService : IClientService, IFencedClientService
         TimeSpan retention
     )
     {
-        var groupKey = RedisHash.GroupKey("Clients", resourceGroup);
-        try
-        {
-            await MigrateLegacyClientsOnceAsync(resourceGroup, groupKey, coordinatorClientId, fencingToken);
-        }
-        catch (RedisServerException)
-        {
-            // e.g. NOPERM: a Redis ACL user limited to this group's keys cannot read the 2.x hash. The migration is
-            // optional (old entries belong to stopped processes); it must not prevent the expiry below.
-            legacyMigrationDoneForFencingToken = fencingToken;
-        }
-
         if ((await GetLeaseIfHeldAsync(resourceGroup, coordinatorClientId, fencingToken)).IsNull)
         {
             return 0;
         }
 
+        var groupKey = RedisHash.GroupKey("Clients", resourceGroup);
         var now = await RedisHash.GetServerTimeAsync(cache);
-        var expired = (await cache.HashGetAllAsync(groupKey)).Where(x =>
-                {
-                    var client = RedisHash.Decode<Client>(x.Value);
-                    return client.ClientId != coordinatorClientId && now - client.LastKeepAlive > retention;
-                }
+        var (records, legacy) = RedisClientRecord.Parse(await cache.HashGetAllAsync(groupKey), resourceGroup);
+        var expired = records.Where(x =>
+                x.Client.ClientId != coordinatorClientId && now - x.Client.LastKeepAlive > retention
             )
-            .ToArray();
-        if (!expired.Any())
+            .Select(x => (x.Client.ClientId, x.KeepAlive))
+            .ToList();
+        // ADR-0047: 6.x records of processes gone since, e.g. a 6.x node that crashed before the upgrade
+        var expiredLegacy = legacy.Where(x => now - RedisHash.Decode<Client>(x.Value).LastKeepAlive > retention)
+            .ToList();
+
+        // only records still unchanged (not kept alive meanwhile), and only while this coordinator holds the same lease
+        // (fencing guard, ADR-0014); scripts, so other writes cannot make them fail (ADR-0037)
+        var deleted = 0;
+        if (expired.Count > 0)
         {
-            return 0;
+            deleted += await RedisScripts.DeleteUnchangedWhileHoldingLeaseAsync(
+                cache,
+                groupKey,
+                RedisHash.LeaseKey(resourceGroup),
+                RedisHash.Encode(resourceGroup),
+                coordinatorClientId,
+                fencingToken,
+                expired
+            );
         }
 
-        // only entries still unchanged (not kept alive meanwhile), and only while this coordinator holds the same lease
-        // (fencing guard, ADR-0014); a script, so other writes cannot make it fail (ADR-0037)
-        return await RedisScripts.DeleteUnchangedWhileHoldingLeaseAsync(
-            cache,
-            groupKey,
-            RedisHash.LeaseKey(resourceGroup),
-            RedisHash.Encode(resourceGroup),
-            coordinatorClientId,
-            fencingToken,
-            expired
-        );
+        if (expiredLegacy.Count > 0)
+        {
+            deleted += await RedisScripts.DeleteLegacyUnchangedWhileHoldingLeaseAsync(
+                cache,
+                groupKey,
+                RedisHash.LeaseKey(resourceGroup),
+                RedisHash.Encode(resourceGroup),
+                coordinatorClientId,
+                fencingToken,
+                expiredLegacy
+            );
+        }
+
+        return deleted;
     }
 
     public async Task<bool> HoldsLeaseAsync(string resourceGroup, Guid coordinatorClientId, int fencingToken) =>
@@ -143,29 +146,22 @@ internal class ClientService : IClientService, IFencedClientService
 
     // resourceGroup null: no lease guard (the public IClientService members)
     public Task<ModifyClientResult> StartActivityAsync(
-        string resourceGroup,
+        string? resourceGroup,
         Guid coordinatorClientId,
         int fencingToken,
         List<ClientStartRequest> clientStartRequests
-    )
-    {
-        var requests = clientStartRequests.ToDictionary(x => x.ClientId);
-        return ModifyClientsAsync(
+    ) =>
+        ModifyClientsAsync(
             resourceGroup,
             coordinatorClientId,
             fencingToken,
-            requests.Keys.ToList(),
-            client =>
-            {
-                client.CoordinatorStatus = CoordinatorStatus.ResourcesGranted;
-                client.AssignedResources = requests[client.ClientId].AssignedResources;
-            }
+            clientStartRequests.Select(x => (x.ClientId, CoordinatorStatus.ResourcesGranted, x.AssignedResources))
+                .ToList()
         );
-    }
 
     // resourceGroup null: no lease guard (the public IClientService members)
     public Task<ModifyClientResult> StopActivityAsync(
-        string resourceGroup,
+        string? resourceGroup,
         Guid coordinatorClientId,
         int fencingToken,
         List<Client> clients
@@ -174,153 +170,72 @@ internal class ClientService : IClientService, IFencedClientService
             resourceGroup,
             coordinatorClientId,
             fencingToken,
-            clients.Select(x => x.ClientId).ToList(),
-            client =>
-            {
-                client.CoordinatorStatus = CoordinatorStatus.StopActivity;
-                client.AssignedResources = new List<string>();
-            }
+            clients.Select(x => (x.ClientId, CoordinatorStatus.StopActivity, new List<string>())).ToList()
         );
 
     // PRB-0005: as a new registration would write it, keeping the record's fencing token and keep-alive
-    public async Task ResetClientAsync(Guid clientId)
-    {
-        var field = RedisHash.Encode(clientId);
-        var current = await cache.HashGetAsync(ClientsKey, field);
-        if (current.IsNull)
-        {
-            return;
-        }
-
-        var client = RedisHash.Decode<Client>(current);
-        client.ClientStatus = ClientStatus.Waiting;
-        client.CoordinatorStatus = CoordinatorStatus.StopActivity;
-        client.AssignedResources = new List<string>();
-        await RedisScripts.WriteGuardedRecordAsync(
+    public Task ResetClientAsync(Guid clientId) =>
+        RedisScripts.ResetAsync(
             cache,
             ClientsKey,
-            ClientsKey,
-            field,
-            null,
-            Guid.Empty,
-            int.MaxValue, // no fencing check: the node resets its own record
-            client,
-            RedisScripts.KeptFields.FencingToken
+            clientId,
+            (int)ClientStatus.Waiting,
+            (int)CoordinatorStatus.StopActivity,
+            RedisClientRecord.EncodeResources([])
         );
-    }
 
     /// <summary>
-    ///     Applies <paramref name="modify" /> to the clients one at a time, in the given order (ADR-0036; the coordinator
-    ///     puts its own record first): each record is written only if it exists and has not seen a newer fencing token (and,
-    ///     given <paramref name="resourceGroup" />, the lease still names <paramref name="coordinatorClientId" /> with that
-    ///     token). The first record that fails stops the loop; the records written before it stay written.
+    ///     Writes the clients one at a time, in the given order (ADR-0036; the coordinator puts its own record first):
+    ///     each record is written only if it exists and has not seen a newer fencing token (and, given
+    ///     <paramref name="resourceGroup" />, the lease still names <paramref name="coordinatorClientId" /> with that token).
+    ///     The first record that fails stops the loop; the records written before it stay written.
     /// </summary>
     private async Task<ModifyClientResult> ModifyClientsAsync(
-        string resourceGroup,
+        string? resourceGroup,
         Guid coordinatorClientId,
         int fencingToken,
-        List<Guid> clientIds,
-        Action<Client> modify
+        List<(Guid ClientId, CoordinatorStatus Status, List<string> Resources)> writes
     )
     {
-        foreach (var clientId in clientIds)
+        foreach (var (clientId, status, resources) in writes)
         {
-            var result = await ModifyClientAsync(resourceGroup, coordinatorClientId, fencingToken, clientId, modify);
-            if (result != ModifyClientResult.Ok)
+            var written = await RedisScripts.GrantOrStopAsync(
+                cache,
+                ClientsKey,
+                resourceGroup == null ? ClientsKey : RedisHash.LeaseKey(resourceGroup),
+                clientId,
+                resourceGroup == null ? null : (string?)RedisHash.Encode(resourceGroup),
+                coordinatorClientId,
+                fencingToken,
+                (int)status,
+                RedisClientRecord.EncodeResources(resources)
+            );
+            if (!written)
             {
-                return result;
+                return ModifyClientResult.FencingTokenViolation;
             }
         }
 
         return ModifyClientResult.Ok;
     }
 
-    // one record (ADR-0036), in a script (ADR-0037): written only if it exists and has not seen a newer token, and
-    // (given resourceGroup) while the lease names this coordinator and token; the node's keep-alive and status are kept,
-    // so neither they nor another node's write can make it fail
-    private async Task<ModifyClientResult> ModifyClientAsync(
-        string resourceGroup,
-        Guid coordinatorClientId,
-        int fencingToken,
-        Guid clientId,
-        Action<Client> modify
-    )
+    // ADR-0047: a 6.x record that is not stopped (Waiting or Active), whatever its age. A 7.0 coordinator cannot tell a
+    // 6.x node to stop (it does not write that format), so a 6.x node that was only paused could resume with its grant
+    // and process resources a 7.0 node was given meanwhile. The coordinator expires old records before it reads the
+    // clients, so the record of a 6.x node that crashed stops blocking the group after the retention
+    private static void RefuseUnstoppedLegacyRecords(string resourceGroup, List<HashEntry> legacy)
     {
-        var field = RedisHash.Encode(clientId);
-        var current = await cache.HashGetAsync(ClientsKey, field);
-        if (current.IsNull)
+        var unstopped = legacy.Select(x => RedisHash.Decode<Client>(x.Value))
+            .Where(x => x.ClientStatus == ClientStatus.Waiting || x.ClientStatus == ClientStatus.Active)
+            .Select(x => x.ClientId)
+            .ToList();
+        if (unstopped.Count > 0)
         {
-            return ModifyClientResult.FencingTokenViolation;
-        }
-
-        var client = RedisHash.Decode<Client>(current);
-        if (client.FencingToken > fencingToken)
-        {
-            return ModifyClientResult.FencingTokenViolation;
-        }
-
-        modify(client);
-        client.FencingToken = fencingToken;
-        var written = await RedisScripts.WriteGuardedRecordAsync(
-            cache,
-            ClientsKey,
-            resourceGroup == null ? ClientsKey : RedisHash.LeaseKey(resourceGroup),
-            field,
-            resourceGroup == null ? null : (string)RedisHash.Encode(resourceGroup),
-            coordinatorClientId,
-            fencingToken,
-            client,
-            RedisScripts.KeptFields.ClientStatus
-        );
-        return written ? ModifyClientResult.Ok : ModifyClientResult.FencingTokenViolation;
-    }
-
-    // ADR-0015: once per coordinator tenure, move this group's entries from the 2.x hash into the group's hash, guarded by
-    // the lease. After an all-nodes-at-once upgrade these are records of stopped processes; ADR-0014 later expires them.
-    private async Task MigrateLegacyClientsOnceAsync(
-        string resourceGroup,
-        RedisKey groupKey,
-        Guid coordinatorClientId,
-        int fencingToken
-    )
-    {
-        if (legacyMigrationDoneForFencingToken == fencingToken)
-        {
-            return;
-        }
-
-        for (var attempt = 0; attempt < MaxCompareAndSetAttempts; attempt++)
-        {
-            var lease = await GetLeaseIfHeldAsync(resourceGroup, coordinatorClientId, fencingToken);
-            if (lease.IsNull)
-            {
-                return;
-            }
-
-            var legacy = (await cache.HashGetAllAsync(LegacyClientsKey))
-                .Where(x => RedisHash.Decode<Client>(x.Value).ResourceGroup == resourceGroup)
-                .ToList();
-            if (legacy.Any())
-            {
-                var transaction = cache.CreateTransaction();
-                transaction.AddCondition(
-                    Condition.HashEqual(RedisHash.LeaseKey(resourceGroup), RedisHash.Encode(resourceGroup), lease)
-                );
-                foreach (var entry in legacy)
-                {
-                    transaction.AddCondition(Condition.HashEqual(LegacyClientsKey, entry.Name, entry.Value));
-                    _ = transaction.HashSetAsync(groupKey, entry.Name, entry.Value, When.NotExists);
-                    _ = transaction.HashDeleteAsync(LegacyClientsKey, entry.Name);
-                }
-
-                if (!await transaction.ExecuteAsync())
-                {
-                    continue;
-                }
-            }
-
-            legacyMigrationDoneForFencingToken = fencingToken;
-            return;
+            throw new RebalancerException(
+                $"Resource group {resourceGroup} has client records of Rebalancer 6.x that are not stopped ({string.Join(", ", unstopped)}): " +
+                "6.x and 7.0 nodes cannot share a Redis group; upgrade every node of the group at once (ADR-0047). " +
+                "The record of a 6.x node that no longer runs is deleted after the client record retention"
+            );
         }
     }
 

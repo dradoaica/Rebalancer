@@ -43,6 +43,8 @@ public sealed class SlowActivationBarrierTests
         var followerLoop = Task.Run(async () =>
             {
                 var actions = timeline.ActionsOf("follower");
+                // the loop is awaited before stopFollower is disposed
+                // ReSharper disable once AccessToDisposedClosure
                 while (!stopFollower.IsCancellationRequested)
                 {
                     await follower.ExecuteFollowerRoleAsync(

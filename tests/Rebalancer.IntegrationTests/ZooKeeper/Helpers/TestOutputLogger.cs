@@ -1,4 +1,5 @@
 using Rebalancer.Core.Logging;
+using System.Globalization;
 
 namespace Rebalancer.IntegrationTests.ZooKeeper.Helpers;
 
@@ -14,7 +15,9 @@ public class TestOutputLogger : IRebalancerLogger
     {
         lock (LockObj)
         {
-            Console.Write($"{DateTime.Now.ToString("hh:mm:ss,fff")} : DEBUG : {clientId} : {text}\r\n");
+            Console.Write(
+                $"{DateTime.Now.ToString("HH:mm:ss,fff", CultureInfo.InvariantCulture)} : DEBUG : {clientId} : {text}\r\n"
+            );
         }
     }
 
@@ -22,7 +25,9 @@ public class TestOutputLogger : IRebalancerLogger
     {
         lock (LockObj)
         {
-            Console.Write($"{DateTime.Now.ToString("hh:mm:ss,fff")} : INFO : {clientId} : {text}\r\n");
+            Console.Write(
+                $"{DateTime.Now.ToString("HH:mm:ss,fff", CultureInfo.InvariantCulture)} : INFO : {clientId} : {text}\r\n"
+            );
         }
     }
 
@@ -30,7 +35,9 @@ public class TestOutputLogger : IRebalancerLogger
     {
         lock (LockObj)
         {
-            Console.Write($"{DateTime.Now.ToString("hh:mm:ss,fff")} : WARN : {clientId} : {text}\r\n");
+            Console.Write(
+                $"{DateTime.Now.ToString("HH:mm:ss,fff", CultureInfo.InvariantCulture)} : WARN : {clientId} : {text}\r\n"
+            );
         }
     }
 
@@ -38,7 +45,9 @@ public class TestOutputLogger : IRebalancerLogger
     {
         lock (LockObj)
         {
-            Console.Write($"{DateTime.Now.ToString("hh:mm:ss,fff")} : ERROR : {clientId} : {text}\r\n");
+            Console.Write(
+                $"{DateTime.Now.ToString("HH:mm:ss,fff", CultureInfo.InvariantCulture)} : ERROR : {clientId} : {text}\r\n"
+            );
         }
     }
 
@@ -46,7 +55,9 @@ public class TestOutputLogger : IRebalancerLogger
     {
         lock (LockObj)
         {
-            Console.Write($"{DateTime.Now.ToString("hh:mm:ss,fff")} : ERROR : {clientId} : {ex}\r\n");
+            Console.Write(
+                $"{DateTime.Now.ToString("HH:mm:ss,fff", CultureInfo.InvariantCulture)} : ERROR : {clientId} : {ex}\r\n"
+            );
         }
     }
 
@@ -54,7 +65,9 @@ public class TestOutputLogger : IRebalancerLogger
     {
         lock (LockObj)
         {
-            Console.Write($"{DateTime.Now.ToString("hh:mm:ss,fff")} : ERROR : {clientId} : {text} : {ex}\r\n");
+            Console.Write(
+                $"{DateTime.Now.ToString("HH:mm:ss,fff", CultureInfo.InvariantCulture)} : ERROR : {clientId} : {text} : {ex}\r\n"
+            );
         }
     }
 }

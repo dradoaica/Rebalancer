@@ -239,12 +239,6 @@ public sealed class CoordinatorDemotionTests
     {
         private readonly Dictionary<Guid, Client> clients = new();
 
-        /// <summary>
-        ///     PRB-0012: followers that tick between two reads of the coordinator, as running nodes do: each read finds a
-        ///     keep-alive newer than the previous one.
-        /// </summary>
-        public HashSet<Guid> Ticking { get; } = [];
-
         public Task CreateClientAsync(string resourceGroup, Guid clientId)
         {
             clients[clientId] = new Client
@@ -259,22 +253,14 @@ public sealed class CoordinatorDemotionTests
             return Task.CompletedTask;
         }
 
-        public Task<List<Client>> GetActiveClientsAsync(string resourceGroup)
-        {
-            foreach (var id in Ticking)
-            {
-                clients[id].LastKeepAlive = DateTime.UtcNow;
-            }
-
-            return Task.FromResult(
-                clients.Values
-                    .Where(x => x.ResourceGroup == resourceGroup &&
-                                x.ClientStatus is ClientStatus.Waiting or ClientStatus.Active
-                    )
-                    .Select(x => Copy(x, DateTime.UtcNow))
-                    .ToList()
-            );
-        }
+        public Task<List<Client>> GetActiveClientsAsync(string resourceGroup) => Task.FromResult(
+            clients.Values
+                .Where(x => x.ResourceGroup == resourceGroup &&
+                            x.ClientStatus is ClientStatus.Waiting or ClientStatus.Active
+                )
+                .Select(x => Copy(x, DateTime.UtcNow))
+                .ToList()
+        );
 
         public Task<Client> KeepAliveAsync(Guid clientId)
         {

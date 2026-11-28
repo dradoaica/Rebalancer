@@ -20,7 +20,7 @@ public static class JSONSerializer<TType>
     }
 
     /// <summary>DeSerializes an object from JSON</summary>
-    public static TType DeSerialize(string json)
+    public static TType? DeSerialize(string? json)
     {
         if (string.IsNullOrWhiteSpace(json))
         {

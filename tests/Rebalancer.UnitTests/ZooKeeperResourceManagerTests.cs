@@ -221,7 +221,7 @@ public sealed class ZooKeeperResourceManagerTests
         public Task SetFollowerAsStopped(string clientId) => throw new NotSupportedException();
         public Task SetFollowerAsStarted(string clientId) => throw new NotSupportedException();
 
-        public Task<ResourcesZnode> GetResourcesAsync(Watcher childWatcher, Watcher dataWatcher) =>
+        public Task<ResourcesZnode> GetResourcesAsync(Watcher? childWatcher, Watcher? dataWatcher) =>
             throw new NotSupportedException();
 
         public Task<int> SetResourcesAsync(ResourcesZnode resourcesZnode) => throw new NotSupportedException();

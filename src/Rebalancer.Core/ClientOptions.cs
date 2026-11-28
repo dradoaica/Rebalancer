@@ -52,6 +52,6 @@ public class ClientOptions
     }
 
     /// <summary>The effective retention: <see cref="ClientRecordRetention" />, or 10 keep-alive expiry periods.</summary>
-    public static TimeSpan GetClientRecordRetention(ClientOptions clientOptions, TimeSpan keepAliveExpiryPeriod) =>
+    public static TimeSpan GetClientRecordRetention(ClientOptions? clientOptions, TimeSpan keepAliveExpiryPeriod) =>
         clientOptions?.ClientRecordRetention ?? TimeSpan.FromTicks(keepAliveExpiryPeriod.Ticks * 10);
 }

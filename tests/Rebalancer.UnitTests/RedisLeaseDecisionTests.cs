@@ -53,8 +53,8 @@ public sealed class RedisLeaseDecisionTests
         );
 
         Assert.Equal(LeaseResult.Granted, response.Result);
-        Assert.Equal(6, response.Lease.FencingToken);
-        Assert.Equal(Other, newValue.CoordinatorId);
+        Assert.Equal(6, response.Lease!.FencingToken);
+        Assert.Equal(Other, newValue!.CoordinatorId);
         Assert.Equal(Now, newValue.LastCoordinatorRenewal);
     }
 
@@ -111,8 +111,8 @@ public sealed class RedisLeaseDecisionTests
         );
 
         Assert.Equal(LeaseResult.Granted, response.Result);
-        Assert.Equal(5, response.Lease.FencingToken);
-        Assert.Equal(Now, newValue.LastCoordinatorRenewal);
+        Assert.Equal(5, response.Lease!.FencingToken);
+        Assert.Equal(Now, newValue!.LastCoordinatorRenewal);
     }
 
     [Fact]
@@ -146,6 +146,6 @@ public sealed class RedisLeaseDecisionTests
         );
 
         Assert.True(relinquished);
-        Assert.Equal(Guid.Empty, newValue.CoordinatorId);
+        Assert.Equal(Guid.Empty, newValue!.CoordinatorId);
     }
 }

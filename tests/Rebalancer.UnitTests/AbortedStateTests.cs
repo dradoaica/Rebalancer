@@ -37,13 +37,9 @@ public sealed class AbortedStateTests
         var assigned = client.GetAssignedResources();
         Assert.Equal(ClientState.Aborted, assigned.ClientState);
         Assert.Empty(assigned.Resources);
-        // the waiting overload reports it at once too, instead of waiting for an assignment that never comes
+        // waiting reports it at once too, instead of waiting for an assignment that never comes
         using var wait = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-        var waitToken = wait.Token; // not the source: the task may outlive it if WaitAsync times out
-#pragma warning disable RBR0038 // obsolete in 6.1 (ADR-0038), covered until 7.0 removes it
-        var waited = await Task.Run(() => ((SqlServerProvider)provider).GetAssignedResources(waitToken))
-            .WaitAsync(TimeSpan.FromSeconds(5));
-#pragma warning restore RBR0038
+        var waited = await client.WaitForAssignmentAsync(wait.Token).WaitAsync(TimeSpan.FromSeconds(5));
         Assert.Equal(ClientState.Aborted, waited.ClientState);
         // BlockAsync returns for an aborted client instead of waiting forever
         await client.BlockAsync(CancellationToken.None, TimeSpan.FromSeconds(1)).WaitAsync(TimeSpan.FromSeconds(5));

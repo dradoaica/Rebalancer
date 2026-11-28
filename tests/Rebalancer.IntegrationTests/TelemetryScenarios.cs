@@ -51,5 +51,5 @@ internal static class TelemetryScenarios
         Assert.Empty(recorder.AllTagValues().Intersect(resources));
     }
 
-    private static int Held(RebalancerClient client) => client.GetAssignedResources().Resources?.Count ?? 0;
+    private static int Held(RebalancerClient client) => client.GetAssignedResources().Resources.Count;
 }

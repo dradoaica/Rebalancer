@@ -26,7 +26,7 @@ public interface IZooKeeperService
 
     Task DeleteClientAsync(string clientPath);
     Task<string> CreateClientAsync();
-    Task EnsurePathAsync(string znodePath, byte[] bytesToSet = null);
+    Task EnsurePathAsync(string znodePath, byte[]? bytesToSet = null);
     Task<int> IncrementAndWatchEpochAsync(int currentEpoch, Watcher watcher);
     Task<int> GetEpochAsync();
     Task<ClientsZnode> GetActiveClientsAsync();
@@ -34,7 +34,7 @@ public interface IZooKeeperService
     Task<int> SetStatus(StatusZnode statusZnode);
     Task SetFollowerAsStopped(string clientId);
     Task SetFollowerAsStarted(string clientId);
-    Task<ResourcesZnode> GetResourcesAsync(Watcher childWatcher, Watcher dataWatcher);
+    Task<ResourcesZnode> GetResourcesAsync(Watcher? childWatcher, Watcher? dataWatcher);
     Task<int> SetResourcesAsync(ResourcesZnode resourcesZnode);
     Task RemoveResourceBarrierAsync(string resourcePath);
     Task TryPutResourceBarrierAsync(string resourcePath, CancellationToken waitToken, IRebalancerLogger logger);

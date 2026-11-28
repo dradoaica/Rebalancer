@@ -2,7 +2,13 @@
 
     <!-- One version for every package in src/ (they are released together) -->
     <PropertyGroup>
-        <Version>6.1.0</Version>
+        <Version>7.0.0</Version>
+    </PropertyGroup>
+
+    <!-- ADR-0044 (7.0): nullable reference types in every package; a nullable warning fails the build -->
+    <PropertyGroup>
+        <Nullable>enable</Nullable>
+        <WarningsAsErrors>$(WarningsAsErrors);nullable</WarningsAsErrors>
     </PropertyGroup>
 
 </Project>

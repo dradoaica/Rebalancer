@@ -55,7 +55,8 @@ Abstractions:
   Redis writes one record at a time since 5.2 (ADR-0036), which is one of the allowed behaviours.
 - Each client id in `N` starts at most once: a restarted process registers a new id, and a cleanly stopped one is never
   reused (ADR-0014). `StoreError` keeps the id, as the implementation does.
-- The allocation is any even split; the code's split is one of them. The 3.x key migration is not modelled.
+- The allocation is any even split; the code's split is one of them (since 7.0 a sticky one that moves as few
+  resources as possible, `Roles/StickyAllocation.cs`, ADR-0046). The 3.x key migration is not modelled.
 - `OnAssignmentDelay`
   (`AssignmentDelay = TRUE`, [PRB-0007](../problem-records/PRB-0007-assignment-delay-delays-keep-alives.md))
   is modelled as the fix implements it: a node notes a grant as `pending`; `DelayElapse` (wall-clock time, so also

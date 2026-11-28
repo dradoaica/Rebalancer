@@ -36,11 +36,11 @@ public class Coordinator : Watcher, ICoordinator
     private bool ignoreWatches;
     private RebalancingResult? lastRebalancingResult;
     private CancellationTokenSource rebalancingCts;
-    private Task rebalancingTask;
+    private Task? rebalancingTask;
     private int resourcesVersion;
 
     // mutable state
-    private StatusZnode status;
+    private StatusZnode status = new();
 
     public Coordinator(
         IZooKeeperService zooKeeperService,
@@ -66,7 +66,7 @@ public class Coordinator : Watcher, ICoordinator
         disconnectedTimer = new Stopwatch();
     }
 
-    internal string ResourceGroup { get; set; }
+    internal string ResourceGroup { get; set; } = string.Empty;
 
     public async Task<BecomeCoordinatorResult> BecomeCoordinatorAsync(int currentEpoch)
     {
@@ -698,14 +698,14 @@ public class Coordinator : Watcher, ICoordinator
 
     private List<string> GetMissing(List<string> followerIds, List<string> clientPaths2)
     {
-        var clientIds2 = clientPaths2.Select(x => GetClientId(x)).OrderBy(x => x).ToList();
+        var clientIds2 = clientPaths2.Select(x => GetClientId(x)).OrderBy(x => x, StringComparer.Ordinal).ToList();
 
         return followerIds.Except(clientIds2).ToList();
     }
 
     private List<string> GetPresentInBoth(IList<string> followerIds, List<string> clientPaths2)
     {
-        var clientIds2 = clientPaths2.Select(x => GetClientId(x)).OrderBy(x => x).ToList();
+        var clientIds2 = clientPaths2.Select(x => GetClientId(x)).OrderBy(x => x, StringComparer.Ordinal).ToList();
 
         return followerIds.Intersect(clientIds2).ToList();
     }

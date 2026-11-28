@@ -13,8 +13,8 @@ namespace Rebalancer.Extensions.Diagnostics.HealthChecks;
 /// </summary>
 /// <remarks>
 ///     <c>Unhealthy</c> after <see cref="RebalancerClient.OnAborted" /> until the client is assigned again
-///     (lease-based backends also raise it for errors they recover from), and in the states Aborted, Stopped, NotStarted
-///     and NoProvider. <c>Degraded</c> while PendingAssignment lasts longer than the threshold. <c>Healthy</c> otherwise.
+///     (lease-based backends also raise it for errors they recover from), and in the states Aborted, Stopped and
+///     NotStarted. <c>Degraded</c> while PendingAssignment lasts longer than the threshold. <c>Healthy</c> otherwise.
 /// </remarks>
 public sealed class RebalancerClientHealthCheck : IHealthCheck
 {
@@ -64,7 +64,6 @@ public sealed class RebalancerClientHealthCheck : IHealthCheck
             case ClientState.Aborted:
             case ClientState.Stopped:
             case ClientState.NotStarted:
-            case ClientState.NoProvider:
                 return Task.FromResult(HealthCheckResult.Unhealthy($"Rebalancer client state: {state}"));
             case ClientState.PendingAssignment:
                 // waiting since the last unassignment, or since this check first saw the client waiting
@@ -76,9 +75,12 @@ public sealed class RebalancerClientHealthCheck : IHealthCheck
                             $"Rebalancer client waiting for an assignment for {waiting.TotalSeconds:F0} s"
                         ) : HealthCheckResult.Healthy($"Rebalancer client state: {state}")
                 );
-            default:
+            case ClientState.Assigned:
                 Interlocked.Exchange(ref pendingSinceTicks, 0);
                 return Task.FromResult(HealthCheckResult.Healthy($"Rebalancer client state: {state}"));
+            default:
+                // a value no state has (0 was NoProvider before 7.0, ADR-0045): from a custom provider, not healthy
+                return Task.FromResult(HealthCheckResult.Unhealthy($"Rebalancer client state: {state} (unknown)"));
         }
     }
 }

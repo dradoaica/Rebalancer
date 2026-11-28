@@ -16,7 +16,7 @@ internal class Follower
     private readonly LocalActivity localActivity;
     private readonly IRebalancerLogger logger;
     private readonly ResourceGroupStore store;
-    private PendingStart pendingStart;
+    private PendingStart? pendingStart;
 
     public Follower(IRebalancerLogger logger, IClientService clientService, ResourceGroupStore store)
     {

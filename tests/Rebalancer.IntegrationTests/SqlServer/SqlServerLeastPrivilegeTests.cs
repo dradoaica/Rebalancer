@@ -1,5 +1,7 @@
 using Microsoft.Data.SqlClient;
 using Rebalancer.SqlServer;
+using Rebalancer.SqlServer.Connections;
+using System.Data;
 using Testcontainers.MsSql;
 using Xunit;
 
@@ -40,6 +42,10 @@ public sealed class SqlServerLeastPrivilegeTests
             Password = password,
         }.ConnectionString;
 
+        // ADR-0048 (independent review of CR-0018, finding 3): the node's login can read the name columns' type, and the
+        // parameters follow it, NVarChar on the 7.0 tables
+        Assert.Equal(SqlDbType.NVarChar, await new NameColumns(nodeConnectionString).TypeAsync());
+
         await PausedNodeScenarios.FollowerPausedPastExpiry_StopsAtFirstTickAfterResume(
             group,
             () => new SqlServerProvider(nodeConnectionString),
@@ -60,6 +66,10 @@ public sealed class SqlServerLeastPrivilegeTests
             var denied = await Assert.ThrowsAsync<SqlException>(() => ExecAsync(nodeConnectionString, insert));
             Assert.Equal(229, denied.Number); // the permission was denied on the object
         }
+
+        // and VarChar on a database with 6.x tables (here: rolled back), so its index seeks stay seeks
+        await SchemaSetup.ApplyScriptAsync(adminConnectionString, "7.0-unicode-names-rollback.sql");
+        Assert.Equal(SqlDbType.VarChar, await new NameColumns(nodeConnectionString).TypeAsync());
     }
 
     private static async Task ExecAsync(string connectionString, string commandText)

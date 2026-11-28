@@ -1,7 +1,6 @@
-using Newtonsoft.Json;
-using Newtonsoft.Json.Linq;
 using StackExchange.Redis;
 using System;
+using System.Collections.Generic;
 using System.Threading.Tasks;
 
 namespace Rebalancer.Redis.Utils;
@@ -9,19 +8,14 @@ namespace Rebalancer.Redis.Utils;
 /// <summary>
 ///     ADR-0037: the conditional writes as server-side scripts. A script checks its condition and writes in one
 ///     atomic step, so a write to another field or key cannot abort it (unlike <c>WATCH</c>, which covers a whole key,
-///     PRB-0009). The scripts never re-encode a record (Lua's cjson turns an empty list into <c>{}</c>, which Newtonsoft
-///     cannot read): they decode it to check values and write text Newtonsoft produced, filling in the fields other
-///     writers own as plain text. StackExchange.Redis sends <c>EVAL</c> the first time and <c>EVALSHA</c> afterwards; its
-///     <c>SCRIPT LOAD</c> is denied to the per-group ACL user and not needed, as <c>EVAL</c> already caches the script on
-///     the server.
+///     PRB-0009). ADR-0047 (7.0): a client record is one hash field per attribute (
+///     <see cref="Clients.RedisClientRecord" />), so the record scripts read and write single fields and never encode or
+///     decode a record; only the lease record is still JSON, which <c>holds_lease</c> decodes to read two values.
+///     StackExchange.Redis sends <c>EVAL</c> the first time and <c>EVALSHA</c> afterwards; its <c>SCRIPT LOAD</c> is
+///     denied to the per-group ACL user and not needed.
 /// </summary>
 internal static class RedisScripts
 {
-    // placeholders the .NET side writes for the fields another writer owns; the script puts the stored value there
-    private const string KeepAlivePlaceholder = "RBR-KEEP-ALIVE-OF-THE-STORED-RECORD";
-    private const int StatusPlaceholder = -1_037_001;
-    private const int TokenPlaceholder = -1_037_002;
-
     // returns 1 if written, 0 if the field no longer holds the expected value (ARGV[2] = "1": expected missing)
     private const string CompareAndSetFieldScript = @"
 local current = redis.call('HGET', KEYS[1], ARGV[1])
@@ -33,47 +27,77 @@ end
 redis.call('HSET', KEYS[1], ARGV[1], ARGV[4])
 return 1";
 
-    // the shared Lua helpers: plain-text replacement, and the ADR-0026 lease guard (holder and token, not the whole value)
+    // the ADR-0026 lease guard (holder and token, not the whole value), and the fields of one client record
     private const string Helpers = @"
-local function replace(text, old, new)
-  local i, j = string.find(text, old, 1, true)
-  if not i then return nil end
-  return string.sub(text, 1, i - 1) .. new .. string.sub(text, j + 1)
-end
 local function holds_lease(lease_key, group_field, coordinator, token)
   local lease = redis.call('HGET', lease_key, group_field)
   if not lease then return false end
   local group = cjson.decode(lease)
   return group['CoordinatorId'] == coordinator and group['FencingToken'] == token
-end";
+end
+local function f(id, attribute) return id .. ':' .. attribute end";
 
-    // KEYS[1] clients hash; ARGV[1] field, ARGV[2] the new LastKeepAlive as JSON text. Returns the record, or nil
+    // KEYS[1] clients hash; ARGV[1] client id, ARGV[2] the keep-alive (ticks). Returns the record's keepalive, status,
+    // coordinator, token and resources, or nil if the record does not exist
     private const string KeepAliveScript = Helpers +
                                            @"
-local record = redis.call('HGET', KEYS[1], ARGV[1])
-if not record then return false end
-local old = cjson.decode(record)['LastKeepAlive']
-local updated = replace(record, '""LastKeepAlive"":' .. cjson.encode(old), '""LastKeepAlive"":' .. ARGV[2])
-if not updated then return redis.error_reply('RBR: unexpected client record format') end
-redis.call('HSET', KEYS[1], ARGV[1], updated)
-return updated";
+local id = ARGV[1]
+if redis.call('HEXISTS', KEYS[1], f(id, 'token')) == 0 then return false end
+redis.call('HSET', KEYS[1], f(id, 'keepalive'), ARGV[2])
+return redis.call('HMGET', KEYS[1], f(id, 'keepalive'), f(id, 'status'), f(id, 'coordinator'), f(id, 'token'),
+  f(id, 'resources'))";
 
-    // KEYS[1] clients hash; ARGV[1] field, ARGV[2] the new ClientStatus. Returns 1, or 0 if the record is missing
+    // KEYS[1] clients hash; ARGV[1] client id, ARGV[2] the status. Returns 1, or 0 if the record does not exist
     private const string SetStatusScript = Helpers +
                                            @"
-local record = redis.call('HGET', KEYS[1], ARGV[1])
-if not record then return 0 end
-local old = cjson.decode(record)['ClientStatus']
-local updated = replace(record, '""ClientStatus"":' .. tostring(old), '""ClientStatus"":' .. ARGV[2])
-if not updated then return redis.error_reply('RBR: unexpected client record format') end
-redis.call('HSET', KEYS[1], ARGV[1], updated)
+local id = ARGV[1]
+if redis.call('HEXISTS', KEYS[1], f(id, 'token')) == 0 then return 0 end
+redis.call('HSET', KEYS[1], f(id, 'status'), ARGV[2])
 return 1";
 
-    // KEYS[1] clients hash, KEYS[2] lease hash; ARGV[1] group field, ARGV[2] coordinator id, ARGV[3] fencing token,
-    // then field / expected value pairs. Deletes the entries still holding their value while the lease is held;
-    // returns the number deleted
+    // KEYS[1] clients hash, KEYS[2] lease hash (not read if ARGV[2] is empty); ARGV[1] client id, ARGV[2] lease field,
+    // ARGV[3] coordinator id, ARGV[4] fencing token, ARGV[5] coordinator status, ARGV[6] resources. Writes them and the
+    // token if the record exists, has not seen a newer token, and (given ARGV[2]) the lease names the coordinator with
+    // that token; the node's own keep-alive and status are not touched. Returns 1 written, 0 fenced out or missing
+    private const string GrantOrStopScript = Helpers +
+                                             @"
+local id, token = ARGV[1], tonumber(ARGV[4])
+if ARGV[2] ~= '' and not holds_lease(KEYS[2], ARGV[2], ARGV[3], token) then return 0 end
+local stored = redis.call('HGET', KEYS[1], f(id, 'token'))
+if not stored then return 0 end
+if tonumber(stored) > token then return 0 end
+redis.call('HSET', KEYS[1], f(id, 'coordinator'), ARGV[5], f(id, 'resources'), ARGV[6], f(id, 'token'), ARGV[4])
+return 1";
+
+    // KEYS[1] clients hash; ARGV[1] client id, ARGV[2] status, ARGV[3] coordinator status, ARGV[4] resources. PRB-0005:
+    // the record as a new registration writes it, keeping its token and keep-alive. Returns 1, or 0 if missing
+    private const string ResetScript = Helpers +
+                                       @"
+local id = ARGV[1]
+if redis.call('HEXISTS', KEYS[1], f(id, 'token')) == 0 then return 0 end
+redis.call('HSET', KEYS[1], f(id, 'status'), ARGV[2], f(id, 'coordinator'), ARGV[3], f(id, 'resources'), ARGV[4])
+return 1";
+
+    // KEYS[1] clients hash, KEYS[2] lease hash; ARGV[1] lease field, ARGV[2] coordinator id, ARGV[3] fencing token,
+    // then client id / expected keep-alive pairs. Deletes every field of the records whose keep-alive is unchanged,
+    // while the lease is held; returns the number of records deleted
     private const string DeleteExpiredScript = Helpers +
                                                @"
+if not holds_lease(KEYS[2], ARGV[1], ARGV[2], tonumber(ARGV[3])) then return 0 end
+local deleted = 0
+for i = 4, #ARGV, 2 do
+  local id = ARGV[i]
+  if redis.call('HGET', KEYS[1], f(id, 'keepalive')) == ARGV[i + 1] then
+    redis.call('HDEL', KEYS[1], f(id, 'keepalive'), f(id, 'status'), f(id, 'coordinator'), f(id, 'token'),
+      f(id, 'resources'))
+    deleted = deleted + 1
+  end
+end
+return deleted";
+
+    // ADR-0047: as DeleteExpiredScript, for 6.x records (one JSON value per field): field / expected value pairs
+    private const string DeleteLegacyScript = Helpers +
+                                              @"
 if not holds_lease(KEYS[2], ARGV[1], ARGV[2], tonumber(ARGV[3])) then return 0 end
 local deleted = 0
 for i = 4, #ARGV, 2 do
@@ -82,30 +106,6 @@ for i = 4, #ARGV, 2 do
   end
 end
 return deleted";
-
-    // KEYS[1] clients hash, KEYS[2] lease hash (not read if ARGV[2] is empty); ARGV[1] field, ARGV[2] lease field,
-    // ARGV[3] coordinator id, ARGV[4] fencing token, ARGV[5] the new record, its placeholders replaced by the stored
-    // values. Returns 1 written, 0 fenced out or record missing
-    private static readonly string GuardedRecordScript = Helpers +
-                                                         @"
-local token = tonumber(ARGV[4])
-if ARGV[2] ~= '' and not holds_lease(KEYS[2], ARGV[2], ARGV[3], token) then return 0 end
-local record = redis.call('HGET', KEYS[1], ARGV[1])
-if not record then return 0 end
-local stored = cjson.decode(record)
-if stored['FencingToken'] > token then return 0 end
-local updated = ARGV[5]
-updated = replace(updated, '""LastKeepAlive"":""" +
-                                                         KeepAlivePlaceholder +
-                                                         @"""', '""LastKeepAlive"":' .. cjson.encode(stored['LastKeepAlive'])) or updated
-updated = replace(updated, '""ClientStatus"":" +
-                                                         StatusPlaceholder +
-                                                         @"', '""ClientStatus"":' .. tostring(stored['ClientStatus'])) or updated
-updated = replace(updated, '""FencingToken"":" +
-                                                         TokenPlaceholder +
-                                                         @"', '""FencingToken"":' .. tostring(stored['FencingToken'])) or updated
-redis.call('HSET', KEYS[1], ARGV[1], updated)
-return 1";
 
     /// <summary>Writes <paramref name="newValue" /> if the field still holds <paramref name="expected" /> (null: missing).</summary>
     public static async Task<bool> CompareAndSetFieldAsync(
@@ -122,88 +122,117 @@ return 1";
         ) ==
         1;
 
-    /// <summary>Stamps the record's keep-alive; returns the updated record, or null if it does not exist.</summary>
-    public static async Task<RedisValue> KeepAliveAsync(IDatabase db, RedisKey clients, RedisValue field, DateTime now)
+    /// <summary>Stamps the record's keep-alive; returns its five attributes, or null if the record does not exist.</summary>
+    public static async Task<RedisValue[]?> KeepAliveAsync(IDatabase db, RedisKey clients, Guid clientId, long ticks)
     {
-        var result = await db.ScriptEvaluateAsync(KeepAliveScript, [clients,], [field, RedisHash.Encode(now),]);
-        return result.IsNull ? RedisValue.Null : (RedisValue)result;
+        var result = await db.ScriptEvaluateAsync(KeepAliveScript, [clients,], [clientId.ToString("D"), ticks,]);
+        return result.IsNull ? null : (RedisValue[])result!;
     }
 
     /// <summary>Sets the record's client status; false if it does not exist.</summary>
-    public static async Task<bool> SetStatusAsync(IDatabase db, RedisKey clients, RedisValue field, int status) =>
-        (int)await db.ScriptEvaluateAsync(SetStatusScript, [clients,], [field, status,]) == 1;
+    public static async Task<bool> SetStatusAsync(IDatabase db, RedisKey clients, Guid clientId, int status) =>
+        (int)await db.ScriptEvaluateAsync(SetStatusScript, [clients,], [clientId.ToString("D"), status,]) == 1;
 
     /// <summary>
-    ///     Writes <paramref name="newRecord" /> over the stored record if it exists, has not seen a newer token than
-    ///     <paramref name="fencingToken" />, and (given <paramref name="groupField" />) the lease still names
-    ///     <paramref name="coordinatorId" /> with that token. The stored keep-alive and the fields <paramref name="keep" />
-    ///     names are kept; the others come from <paramref name="newRecord" />.
+    ///     Writes a grant or a stop (<paramref name="coordinatorStatus" />, <paramref name="resources" />, the token) if
+    ///     the record exists, has not seen a newer token than <paramref name="fencingToken" />, and (given
+    ///     <paramref name="groupField" />) the lease still names <paramref name="coordinatorId" /> with that token.
     /// </summary>
-    public static async Task<bool> WriteGuardedRecordAsync(
+    public static async Task<bool> GrantOrStopAsync(
         IDatabase db,
         RedisKey clients,
         RedisKey lease,
-        RedisValue field,
-        string groupField,
+        Guid clientId,
+        string? groupField,
         Guid coordinatorId,
         int fencingToken,
-        object newRecord,
-        KeptFields keep
-    )
-    {
-        var template = JObject.FromObject(newRecord);
-        template["LastKeepAlive"] = KeepAlivePlaceholder;
-        if (keep.HasFlag(KeptFields.ClientStatus))
-        {
-            template["ClientStatus"] = StatusPlaceholder;
-        }
+        int coordinatorStatus,
+        string resources
+    ) =>
+        (int)await db.ScriptEvaluateAsync(
+            GrantOrStopScript,
+            [clients, lease,],
+            [
+                clientId.ToString("D"), groupField ?? string.Empty, coordinatorId.ToString(), fencingToken,
+                coordinatorStatus, resources,
+            ]
+        ) ==
+        1;
 
-        if (keep.HasFlag(KeptFields.FencingToken))
-        {
-            template["FencingToken"] = TokenPlaceholder;
-        }
+    /// <summary>Resets the record as a new registration writes it, keeping its token and keep-alive.</summary>
+    public static async Task<bool> ResetAsync(
+        IDatabase db,
+        RedisKey clients,
+        Guid clientId,
+        int status,
+        int coordinatorStatus,
+        string resources
+    ) =>
+        (int)await db.ScriptEvaluateAsync(
+            ResetScript,
+            [clients,],
+            [clientId.ToString("D"), status, coordinatorStatus, resources,]
+        ) ==
+        1;
 
-        return (int)await db.ScriptEvaluateAsync(
-                   GuardedRecordScript,
-                   [clients, lease,],
-                   [
-                       field, groupField ?? string.Empty, coordinatorId.ToString(), fencingToken,
-                       template.ToString(Formatting.None),
-                   ]
-               ) ==
-               1;
-    }
-
-    /// <summary>Deletes the entries that still hold the given values, while the lease is held; returns how many.</summary>
-    public static async Task<int> DeleteUnchangedWhileHoldingLeaseAsync(
+    /// <summary>Deletes the records whose keep-alive still holds the given value, while the lease is held.</summary>
+    public static Task<int> DeleteUnchangedWhileHoldingLeaseAsync(
         IDatabase db,
         RedisKey clients,
         RedisKey lease,
-        string groupField,
+        RedisValue groupField,
         Guid coordinatorId,
         int fencingToken,
-        HashEntry[] entries
+        IReadOnlyList<(Guid ClientId, RedisValue KeepAlive)> records
     )
     {
-        var values = new RedisValue[3 + (entries.Length * 2)];
-        values[0] = groupField;
-        values[1] = coordinatorId.ToString();
-        values[2] = fencingToken;
-        for (var i = 0; i < entries.Length; i++)
+        var values = new List<RedisValue>
         {
-            values[3 + (i * 2)] = entries[i].Name;
-            values[4 + (i * 2)] = entries[i].Value;
+            groupField,
+            coordinatorId.ToString(),
+            fencingToken,
+        };
+        foreach (var (clientId, keepAlive) in records)
+        {
+            values.Add(clientId.ToString("D"));
+            values.Add(keepAlive);
         }
 
-        return (int)await db.ScriptEvaluateAsync(DeleteExpiredScript, [clients, lease,], values);
+        return EvaluateCountAsync(db, DeleteExpiredScript, clients, lease, values);
     }
 
-    /// <summary>The fields of a stored client record a guarded write keeps (besides the keep-alive, always kept).</summary>
-    [Flags]
-    internal enum KeptFields
+    /// <summary>ADR-0047: deletes 6.x records (field and JSON value) still holding their value, while the lease is held.</summary>
+    public static Task<int> DeleteLegacyUnchangedWhileHoldingLeaseAsync(
+        IDatabase db,
+        RedisKey clients,
+        RedisKey lease,
+        RedisValue groupField,
+        Guid coordinatorId,
+        int fencingToken,
+        IReadOnlyList<HashEntry> entries
+    )
     {
-        None = 0,
-        ClientStatus = 1,
-        FencingToken = 2,
+        var values = new List<RedisValue>
+        {
+            groupField,
+            coordinatorId.ToString(),
+            fencingToken,
+        };
+        foreach (var entry in entries)
+        {
+            values.Add(entry.Name);
+            values.Add(entry.Value);
+        }
+
+        return EvaluateCountAsync(db, DeleteLegacyScript, clients, lease, values);
     }
+
+    private static async Task<int> EvaluateCountAsync(
+        IDatabase db,
+        string script,
+        RedisKey clients,
+        RedisKey lease,
+        List<RedisValue> values
+    ) =>
+        (int)await db.ScriptEvaluateAsync(script, [clients, lease,], values.ToArray());
 }

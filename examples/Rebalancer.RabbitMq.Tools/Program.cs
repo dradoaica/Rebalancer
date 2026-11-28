@@ -1,5 +1,6 @@
 ﻿using Microsoft.Extensions.Configuration;
 using System;
+using System.Globalization;
 using System.Threading.Tasks;
 
 namespace Rebalancer.RabbitMq.Tools;
@@ -147,11 +148,11 @@ internal static class Program
     }
 
     private static void LogInfo(string text) =>
-        Console.WriteLine($"{DateTime.Now.ToString("hh:mm:ss,fff")}: INFO  : {text}");
+        Console.WriteLine($"{DateTime.Now.ToString("HH:mm:ss,fff", CultureInfo.InvariantCulture)}: INFO  : {text}");
 
     private static void LogWarn(string text) =>
-        Console.WriteLine($"{DateTime.Now.ToString("hh:mm:ss,fff")}: WARN  : {text}");
+        Console.WriteLine($"{DateTime.Now.ToString("HH:mm:ss,fff", CultureInfo.InvariantCulture)}: WARN  : {text}");
 
     private static void LogError(string text) =>
-        Console.WriteLine($"{DateTime.Now.ToString("hh:mm:ss,fff")}: ERROR  : {text}");
+        Console.WriteLine($"{DateTime.Now.ToString("HH:mm:ss,fff", CultureInfo.InvariantCulture)}: ERROR  : {text}");
 }

@@ -23,7 +23,7 @@ public static class RebalancerTelemetry
     internal const string FencingTokenTag = "rebalancer.fencing_token";
     internal const string EpochTag = "rebalancer.epoch";
 
-    private static readonly string Version = typeof(RebalancerTelemetry).Assembly.GetName().Version?.ToString();
+    private static readonly string? Version = typeof(RebalancerTelemetry).Assembly.GetName().Version?.ToString();
     private static readonly Meter Meter = new(MeterName, Version);
     internal static readonly ActivitySource ActivitySource = new(ActivitySourceName, Version);
 
@@ -58,7 +58,7 @@ public static class RebalancerTelemetry
     );
 
     /// <summary>Starts the activity of one rebalance on the coordinator; null when nobody listens.</summary>
-    internal static Activity StartRebalance(string backend, string group, string tokenTag, long token) =>
+    internal static Activity? StartRebalance(string backend, string group, string tokenTag, long token) =>
         // the activity name is part of the telemetry contract (ADR-0022), not the caller's member name
         // ReSharper disable once ExplicitCallerInfoArgument
         ActivitySource.StartActivity("rebalancer.rebalance")

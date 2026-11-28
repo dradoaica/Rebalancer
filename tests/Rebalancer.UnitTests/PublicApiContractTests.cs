@@ -5,6 +5,7 @@ using Rebalancer.LeaseCoordination.Clients;
 using Rebalancer.PostgreSql;
 using Rebalancer.Redis;
 using Rebalancer.SqlServer;
+using Rebalancer.ZooKeeper;
 using System.Reflection;
 using Xunit;
 
@@ -85,10 +86,19 @@ public sealed class PublicApiContractTests
         );
     }
 
-    // ADR-0038 (6.1): the blocking overload is deprecated with RBR0038, and nothing else in these packages is
+    // ADR-0045 (7.0): the blocking wait and NoProvider are gone, nothing is deprecated, and the states keep the values
+    // hosts compiled against 6.x use
     [Fact]
-    public void OnlyTheBlockingWaitOverloads_AreDeprecated_WithRbr0038()
+    public void TheRemovalsOf70_AreGone_AndNothingIsDeprecated()
     {
+        foreach (var provider in new[]
+                 {
+                     typeof(SqlServerProvider), typeof(PostgreSqlProvider), typeof(RedisProvider),
+                 })
+        {
+            Assert.Null(provider.GetMethod("GetAssignedResources", [typeof(CancellationToken),]));
+        }
+
         var deprecated = new[]
             {
                 typeof(IClientService).Assembly, typeof(RedisProvider).Assembly, typeof(SqlServerProvider).Assembly,
@@ -99,30 +109,15 @@ public sealed class PublicApiContractTests
                 )
             )
             .Where(x => x.GetCustomAttribute<ObsoleteAttribute>() != null)
-            .Select(x => $"{x.DeclaringType!.Name}.{x}")
-            .Order()
-            .ToList();
-
-        Assert.Equal(
-            [
-                "PostgreSqlProvider.Rebalancer.Core.AssignedResources GetAssignedResources(System.Threading.CancellationToken)",
-                "RedisProvider.Rebalancer.Core.AssignedResources GetAssignedResources(System.Threading.CancellationToken)",
-                "SqlServerProvider.Rebalancer.Core.AssignedResources GetAssignedResources(System.Threading.CancellationToken)",
-            ],
-            deprecated
-        );
-        Assert.All(
-            new[]
-            {
-                typeof(SqlServerProvider), typeof(PostgreSqlProvider), typeof(RedisProvider),
-            },
-            x => Assert.Equal(
-                "RBR0038",
-                x.GetMethod("GetAssignedResources", [typeof(CancellationToken),])!
-                    .GetCustomAttribute<ObsoleteAttribute>()!.DiagnosticId
-            )
-        );
+            .Select(x => $"{x.DeclaringType!.Name}.{x}");
+        Assert.Empty(deprecated);
     }
+
+    [Fact]
+    public void ClientState_KeepsItsValues_WithoutNoProvider() => Assert.Equal(
+        [("NotStarted", 1), ("PendingAssignment", 2), ("Assigned", 3), ("Stopped", 4), ("Aborted", 5),],
+        Enum.GetValues<ClientState>().Select(x => (x.ToString(), (int)x))
+    );
 
     [Fact]
     public void NoPublicTypeOfTheLeaseBasedPackages_IsDeprecated()
@@ -133,5 +128,78 @@ public sealed class PublicApiContractTests
             }.SelectMany(x => x.GetExportedTypes())
             .Where(x => x.GetCustomAttribute<ObsoleteAttribute>() != null);
         Assert.Empty(deprecated);
+    }
+
+    // ADR-0044 (7.0): every package is compiled with nullable annotations, so no public reference-typed position is
+    // oblivious (NullabilityState.Unknown): parameters, results, properties, fields and events of the exported types
+    [Fact]
+    public void EveryPublicReferenceTypedPosition_CarriesANullableAnnotation()
+    {
+        var context = new NullabilityInfoContext();
+        var oblivious = new List<string>();
+
+        // a get-only property has no write state (Unknown), so only positions that can be written are checked for it
+        void Check(NullabilityInfo info, string where, bool writable = true)
+        {
+            if (!info.Type.IsValueType &&
+                (info.ReadState == NullabilityState.Unknown ||
+                 (writable && info.WriteState == NullabilityState.Unknown)))
+            {
+                oblivious.Add(where);
+            }
+        }
+
+        const BindingFlags flags = BindingFlags.Public |
+                                   BindingFlags.NonPublic |
+                                   BindingFlags.Instance |
+                                   BindingFlags.Static |
+                                   BindingFlags.DeclaredOnly;
+        foreach (var type in new[]
+                     {
+                         typeof(RebalancerClient).Assembly, typeof(IClientService).Assembly,
+                         typeof(SqlServerProvider).Assembly, typeof(PostgreSqlProvider).Assembly,
+                         typeof(RedisProvider).Assembly, typeof(ZooKeeperProvider).Assembly,
+                         typeof(ServiceCollectionExtensions).Assembly,
+                         typeof(RebalancerHealthChecksBuilderExtensions).Assembly,
+                     }.SelectMany(x => x.GetExportedTypes())
+                     .Where(x => !x.IsEnum && !typeof(Delegate).IsAssignableFrom(x)))
+        {
+            foreach (var method in type.GetMethods(flags)
+                         .Cast<MethodBase>()
+                         .Concat(type.GetConstructors(flags))
+                         .Where(x => (x.IsPublic || x.IsFamily || x.IsFamilyOrAssembly) && !x.IsSpecialName))
+            {
+                foreach (var parameter in method.GetParameters())
+                {
+                    Check(context.Create(parameter), $"{type.Name}.{method.Name}({parameter.Name})");
+                }
+
+                if (method is MethodInfo { ReturnType: var returnType, } info && returnType != typeof(void))
+                {
+                    Check(context.Create(info.ReturnParameter), $"{type.Name}.{method.Name} (result)");
+                }
+            }
+
+            foreach (var property in type.GetProperties(flags).Where(x => x.GetMethod is { IsPublic: true, }))
+            {
+                Check(
+                    context.Create(property),
+                    $"{type.Name}.{property.Name}",
+                    property.SetMethod is { IsPublic: true, }
+                );
+            }
+
+            foreach (var field in type.GetFields(flags).Where(x => x.IsPublic && !x.IsLiteral))
+            {
+                Check(context.Create(field), $"{type.Name}.{field.Name}");
+            }
+
+            foreach (var evt in type.GetEvents(flags).Where(x => x.AddMethod is { IsPublic: true, }))
+            {
+                Check(context.Create(evt), $"{type.Name}.{evt.Name}");
+            }
+        }
+
+        Assert.Empty(oblivious);
     }
 }
