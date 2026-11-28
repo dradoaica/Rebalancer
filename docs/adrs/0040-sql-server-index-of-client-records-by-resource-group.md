@@ -1,6 +1,6 @@
 ---
 id: ADR-0040
-status: Accepted
+status: Superseded
 date: 2026-11-28
 decides: "how SQL Server finds the client records of one resource group (an index on RBR.Clients, 6.1)"
 owner: "dradoaica"
@@ -10,7 +10,7 @@ consulted: [ ]
 informed: [ ]
 depends-on: [ "ADR-0029", "ADR-0030", "ADR-0032", "TM-0002", "PRB-0011" ]
 supersedes: [ ]
-superseded-by: ""
+superseded-by: "ADR-0043"            # dradoaica accepted ADR-0043 in session 2026-11-28
 ---
 
 # SQL Server index of client records by resource group
