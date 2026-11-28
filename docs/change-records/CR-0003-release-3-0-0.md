@@ -36,18 +36,18 @@ Release notes: `docs/release-notes/3.0.0.md`; migration guide: `docs/release-not
 **In scope:**
 
 - `src/Rebalancer.Core`:
-  - `Providers` and `RebalancerClient()` removed;
-  - `ClientOptions.ClientRecordRetention` added, with `GetClientRecordRetention`.
+    - `Providers` and `RebalancerClient()` removed;
+    - `ClientOptions.ClientRecordRetention` added, with `GetClientRecordRetention`.
 - `src/Rebalancer.ZooKeeper` and the DI extension:
-  - credential-free entry points removed;
-  - the ACL entry points validate "credentials or explicit ACL".
+    - credential-free entry points removed;
+    - the ACL entry points validate "credentials or explicit ACL".
 - `src/Rebalancer.SqlServer`, `src/Rebalancer.Redis`:
-  - `IClientService` gains `DeleteExpiredClientsAsync` and `DeleteClientAsync`, with defaults;
-  - coordinator expiry, best effort;
-  - re-registration that stops local activity first;
-  - a clean stop deletes the node's own record;
-  - Redis per-group client hash with a lease-guarded migration of the 2.x entries; the migration is skipped (expiry
-    still runs) when the Redis user may not read the 2.x hash, e.g. a per-group ACL user.
+    - `IClientService` gains `DeleteExpiredClientsAsync` and `DeleteClientAsync`, with defaults;
+    - coordinator expiry, best effort;
+    - re-registration that stops local activity first;
+    - a clean stop deletes the node's own record;
+    - Redis per-group client hash with a lease-guarded migration of the 2.x entries; the migration is skipped (expiry
+      still runs) when the Redis user may not read the 2.x hash, e.g. a per-group ACL user.
 - Tests, example, READMEs, release notes, migration guide, US-0015 (successor of US-0001), version 3.0.0.
 
 **Out of scope:**
@@ -116,32 +116,32 @@ before publishing.
   (https://github.com/dradoaica/Rebalancer/actions/runs/39156837798). Published package versions were not listed from
   the agent session (the GitHub Packages API requires authentication).
 - **Test evidence (pre-merge, on the released tree):**
-  - unit 39/39;
-  - ZooKeeper single-client, multi-client and ACL 22/22 (3-node ensemble), run on `a8b6bb0`; the later commits changed
-    no ZooKeeper code;
-  - Redis and SQL Server 7/7 (Docker) on `fc2515e`, including the per-group ACL user regression test;
-  - build without warnings.
+    - unit 39/39;
+    - ZooKeeper single-client, multi-client and ACL 22/22 (3-node ensemble), run on `a8b6bb0`; the later commits changed
+      no ZooKeeper code;
+    - Redis and SQL Server 7/7 (Docker) on `fc2515e`, including the per-group ACL user regression test;
+    - build without warnings.
 - **Preconditions recorded after approval** (the approved record is immutable, so they are evidenced here):
-  - threat model updates: TM-0001, TM-0002 and TM-0003 revision 2 accepted by dradoaica (`e868155`);
-  - tests: see above;
-  - rollback dry-run: **not performed**.
+    - threat model updates: TM-0001, TM-0002 and TM-0003 revision 2 accepted by dradoaica (`e868155`);
+    - tests: see above;
+    - rollback dry-run: **not performed**.
 - **Deviations:** the rollback dry-run was not performed. One defect was found and fixed before release while drafting
   TM-0003: a per-group Redis ACL user blocked the expiry through the migration step (`fc2515e`).
 - **Follow-ups:**
-  - PRB-0003 (resumed follower window, needs a decision record);
-  - a verified minimal Redis ACL command set (TM-0003);
-  - per-group keys for Redis leases and resources (TM-0003, needs a decision record);
-  - readiness approval of US-0015 (Draft).
+    - PRB-0003 (resumed follower window, needs a decision record);
+    - a verified minimal Redis ACL command set (TM-0003);
+    - per-group keys for Redis leases and resources (TM-0003, needs a decision record);
+    - readiness approval of US-0015 (Draft).
 - **Rollback rehearsal (performed after release, 2026-10-18):** the released 3.0.0 (`f3efbcb`) and 2.2.0 (`ac6587a`)
   were built side by side and run as single clients against shared containers (Redis `redis:7.0`, SQL Server
   2022-CU14), with lease expiry 5 s and one resource `r1`:
-  - **Redis, clean stop:** 3.0.0 assigned `r1` after 7 s, and its clean stop left `RBR:Clients:grp` empty. 2.2.0 then
-    assigned `r1` after 7 s and registered in `Dictionary:RBR:Clients`.
-  - **Redis, 3.0.0 killed while holding `r1`:** 2.2.0 assigned `r1` after 11 s, after the lease expired. The killed
-    node's records stayed in `RBR:Clients:grp`, ignored by 2.2.0.
-  - **SQL Server, clean stop:** 3.0.0 assigned `r1` after 7 s and left 0 client rows; 2.2.0 then assigned `r1` after
-    7 s.
-  - **SQL Server, 3.0.0 killed:** 2.2.0 assigned `r1` after 11 s.
+    - **Redis, clean stop:** 3.0.0 assigned `r1` after 7 s, and its clean stop left `RBR:Clients:grp` empty. 2.2.0 then
+      assigned `r1` after 7 s and registered in `Dictionary:RBR:Clients`.
+    - **Redis, 3.0.0 killed while holding `r1`:** 2.2.0 assigned `r1` after 11 s, after the lease expired. The killed
+      node's records stayed in `RBR:Clients:grp`, ignored by 2.2.0.
+    - **SQL Server, clean stop:** 3.0.0 assigned `r1` after 7 s and left 0 client rows; 2.2.0 then assigned `r1` after
+      7 s.
+    - **SQL Server, 3.0.0 killed:** 2.2.0 assigned `r1` after 11 s.
 
   Result: the rollback plan works as written, and no data needs to move back. The harness was a throwaway console app
   outside the repository.

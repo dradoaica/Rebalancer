@@ -56,18 +56,17 @@ The strongest argument against A: `RBR.Clients` holds one row per node, so for s
 microseconds and the index buys nothing measurable. How many groups users put in one database is not known from this
 repository; the sizing below is an illustrative assumption, not measured user data.
 
-**Sizing: an enterprise chatbot (assumed).** A multi-tenant assistant platform with 40 tenants and 3 workloads each
-(conversation queues, document ingestion for retrieval, outbound notifications), so **120 groups** in one database,
+**Sizing: an enterprise chatbot (assumed).** A multi-tenant assistant platform with 40 tenants and 3 workloads each (conversation queues, document ingestion for retrieval, outbound notifications), so **120 groups** in one database,
 6 nodes each: **720 rows** in `RBR.Clients`. Heartbeat 2 s, as in the quorum-queue chat example (tick 0.8 s). Each
 coordinator runs two statements filtered by group per tick (`GetActiveClientsAsync` and the expiry `DELETE`), plus one
 read per tick interval while a stop barrier waits (PRB-0011):
 
-| Per second                        | Without the index (scan)      | With the index (seek)       |
-|-----------------------------------|-------------------------------|-----------------------------|
-| Group statements                  | 120 × 2 / 0.8 s = **300**     | 300                         |
-| Client rows each statement visits | 720                           | 6                           |
-| Rows visited                      | about **216,000**             | about **1,800** (120× fewer) |
-| Keep-alives (one row each)        | 720 / 0.8 s = 900             | 900, index not written      |
+| Per second                        | Without the index (scan)  | With the index (seek)        |
+|-----------------------------------|---------------------------|------------------------------|
+| Group statements                  | 120 × 2 / 0.8 s = **300** | 300                          |
+| Client rows each statement visits | 720                       | 6                            |
+| Rows visited                      | about **216,000**         | about **1,800** (120× fewer) |
+| Keep-alives (one row each)        | 720 / 0.8 s = 900         | 900, index not written       |
 
 The visited rows matter less than the locks. Under `READ COMMITTED` without row versioning (the default of SQL
 Server; Azure SQL Database turns `READ_COMMITTED_SNAPSHOT` on by default) a scan takes a shared lock on each row it

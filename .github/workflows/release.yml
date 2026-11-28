@@ -1,18 +1,63 @@
 name: Release Packages
 
+# ADR-0041 (supersedes ADR-0035): packages are published only for a published GitHub release (or a manual run naming
+# its tag), after the tag is checked against the version and every suite of tests.yml passes for that tag. A push to
+# main publishes nothing. The release event is not subject to [skip ci], which GitHub applies to push and
+# pull_request only. A release created with the default GITHUB_TOKEN triggers no workflow: a person creates it, e.g.
+#   gh release create v6.1.0 --target <commit> --title 6.1.0 --notes-file docs/release-notes/6.1.0.md
 on:
-  push:
-    branches:
-      - main
-    tags:
-      - '*'
+  release:
+    types:
+      - published
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'The release tag to publish, e.g. v6.1.0'
+        required: true
+        type: string
 
 env:
   DOTNET_NOLOGO: true
   DOTNET_CLI_TELEMETRY_OPTOUT: true
 
+permissions:
+  contents: read
+
 jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.check.outputs.tag }}
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.release.tag_name || inputs.tag }}
+
+      # the tag must name the version in src/Directory.Build.props, or nothing is built
+      - name: Check Tag Against Version
+        id: check
+        env:
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+        run: |
+          set -euo pipefail
+          version="$(grep -oP '(?<=<Version>)[^<]+' src/Directory.Build.props)"
+          if [ "${TAG}" != "v${version}" ]; then
+            echo "::error::The tag ${TAG} does not match v${version} of src/Directory.Build.props"
+            exit 1
+          fi
+          echo "tag=${TAG}" >> "${GITHUB_OUTPUT}"
+
+  tests:
+    needs: version
+    uses: ./.github/workflows/tests.yml
+    with:
+      ref: ${{ needs.version.outputs.tag }}
+
   release:
+    needs:
+      - version
+      - tests
     permissions:
       contents: read # to checkout codebase
       packages: write # to push NuGet packages to GitHub Packages
@@ -22,6 +67,7 @@ jobs:
       - name: Checkout Code
         uses: actions/checkout@v6
         with:
+          ref: ${{ needs.version.outputs.tag }}
           fetch-depth: 0
 
       - name: Setup .NET SDK
@@ -39,16 +85,6 @@ jobs:
             dotnet restore "$csproj"
           done < <(find src -name '*.csproj' -print0)
 
-      # ADR-0035: nothing is published without passing unit tests and a dependency scan
-      - name: Unit Tests
-        run: dotnet test tests/Rebalancer.UnitTests -c Release
-
-      - name: Dependency Scan
-        run: |
-          set -euo pipefail
-          dotnet restore Rebalancer.slnx
-          ./scripts/check-vulnerable-packages.sh Rebalancer.slnx
-
       - name: Pack NuGet Packages
         run: |
           set -euo pipefail
@@ -58,6 +94,7 @@ jobs:
             dotnet pack "$csproj" -c Release -o "$out" --no-restore
           done < <(find src -name '*.csproj' -print0)
 
+      # --skip-duplicate lets a re-run finish a push that failed part-way; a wrong version cannot get here (tag check)
       - name: Push to GitHub Packages
         run: |
           set -euo pipefail

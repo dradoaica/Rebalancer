@@ -105,14 +105,14 @@ the body, and records 5.0.
 - **Out of scope:** Redis server hardening (persistence, replication, `rename-command`, protected mode); Redis Cluster
   slot placement (US-0006 non-goal).
 - **Assumptions:**
-  - The connection string is supplied by the host application and is a secret.
-  - The operator seeds `ResourceGroups` and `Resources`.
-  - All nodes of a group run the same version: a mixed group would mix client and server clocks (CR-0001).
+    - The connection string is supplied by the host application and is a secret.
+    - The operator seeds `ResourceGroups` and `Resources`.
+    - All nodes of a group run the same version: a mixed group would mix client and server clocks (CR-0001).
 - **Trust boundaries:**
-  1. Application process ↔ Redis (network, RESP).
-  2. Rebalancer nodes ↔ other Redis clients and other applications using the same Redis database.
-  3. Resource group ↔ resource group: since 4.0 every key belongs to one group, so an ACL user per group confines a
-     node to its own group (ADR-0020); without per-group users, one Redis database is one trust domain.
+    1. Application process ↔ Redis (network, RESP).
+    2. Rebalancer nodes ↔ other Redis clients and other applications using the same Redis database.
+    3. Resource group ↔ resource group: since 4.0 every key belongs to one group, so an ACL user per group confines a
+       node to its own group (ADR-0020); without per-group users, one Redis database is one trust domain.
 
 ## Asset and data classification
 
@@ -241,16 +241,16 @@ the body, and records 5.0.
 ## Residual risk and acceptance
 
 - Residual risks after mitigations:
-  - **Telemetry exports group names** (revision 5): accepted as Low; filter in the collector if needed.
-  - **Partial per-group isolation** inside one Redis database: client records can be isolated (3.0), leases and
-    resources cannot. Revision 4: resolved in 4.0 for groups that have moved (ADR-0020).
-  - ~~**Unbounded growth of the clients hash**~~ Resolved in 3.0 (ADR-0014, ADR-0015).
-  - **The resources list is still read in full** on every heartbeat (`LRANGE`); it grows with the resources of all
-    groups, not with restarts. Revision 4: resolved in 4.0 (one list per group).
-  - **No audit trail.**
-  - **Scripting widens what a node's credentials allow** (revision 7, 6.0): arbitrary Lua over the group's keys, and
-    instance-wide blocking by a long script (D5). Accepted by dradoaica as Medium on shared instances, Low on a
-    dedicated instance (2026-11-02).
+    - **Telemetry exports group names** (revision 5): accepted as Low; filter in the collector if needed.
+    - **Partial per-group isolation** inside one Redis database: client records can be isolated (3.0), leases and
+      resources cannot. Revision 4: resolved in 4.0 for groups that have moved (ADR-0020).
+    - ~~**Unbounded growth of the clients hash**~~ Resolved in 3.0 (ADR-0014, ADR-0015).
+    - **The resources list is still read in full** on every heartbeat (`LRANGE`); it grows with the resources of all
+      groups, not with restarts. Revision 4: resolved in 4.0 (one list per group).
+    - **No audit trail.**
+    - **Scripting widens what a node's credentials allow** (revision 7, 6.0): arbitrary Lua over the group's keys, and
+      instance-wide blocking by a long script (D5). Accepted by dradoaica as Medium on shared instances, Low on a
+      dedicated instance (2026-11-02).
 - Follow-ups of revision 1, both decided and implemented in 3.0.0: expiry of client entries (ADR-0014); one client hash
   per group with a migration (ADR-0015). Per-group keys for leases and resources: ADR-0020 (Accepted; implemented in 4.0.0, CR-0006).
 - Decision: revision 1 accepted by dradoaica (maintainer, service owner and security / architecture reviewer) on

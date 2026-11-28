@@ -22,14 +22,14 @@ check (ADR-0023) reporting a stopped client `Unhealthy`.
 ## Symptoms & impact
 
 - **Symptoms:**
-  - SQL Server and Redis: `GetCurrentState()` and `GetAssignedResources().ClientState` return `PendingAssignment`
-    after `StopAsync` (4.3.1); in 4.3.0 and earlier they kept returning `Assigned` with the old resources.
-  - ZooKeeper: `NotStarted` after `StopAsync`, the state of a client that was never started.
-  - `BlockAsync(token, maxStopTime)` waits while the state is `PendingAssignment` or `Assigned`, so on SQL Server and
-    Redis it never returns when the client is stopped by another caller (for example a host's shutdown path calling
-    `StopAsync` while a worker waits in `BlockAsync` with a different token).
-  - The health check reports a stopped SQL Server / Redis client `Healthy`, then `Degraded` after the pending
-    threshold, instead of `Unhealthy` (ADR-0023, Decision Outcome table). On ZooKeeper the result is right (`NotStarted` is also `Unhealthy`), for the wrong state.
+    - SQL Server and Redis: `GetCurrentState()` and `GetAssignedResources().ClientState` return `PendingAssignment`
+      after `StopAsync` (4.3.1); in 4.3.0 and earlier they kept returning `Assigned` with the old resources.
+    - ZooKeeper: `NotStarted` after `StopAsync`, the state of a client that was never started.
+    - `BlockAsync(token, maxStopTime)` waits while the state is `PendingAssignment` or `Assigned`, so on SQL Server and
+      Redis it never returns when the client is stopped by another caller (for example a host's shutdown path calling
+      `StopAsync` while a worker waits in `BlockAsync` with a different token).
+    - The health check reports a stopped SQL Server / Redis client `Healthy`, then `Degraded` after the pending
+      threshold, instead of `Unhealthy` (ADR-0023, Decision Outcome table). On ZooKeeper the result is right (`NotStarted` is also `Unhealthy`), for the wrong state.
 - **Impact:** a host can hang on shutdown, and an orchestrator reading the health check does not see a stopped node.
   No resource is processed twice: the handlers do stop (CR-0011). Hosts that wait with `BlockAsync` on the same token
   they cancel are unaffected, because `BlockAsync` then calls `StopAsync` itself and returns.
@@ -57,12 +57,12 @@ check (ADR-0023) reporting a stopped client `Unhealthy`.
 - `tests/Rebalancer.UnitTests/RebalancerClientHealthCheckTests.cs`: the `Stopped` case uses a fake provider that
   returns `Stopped`, which no real provider does.
 - Regression tests, run 2026-10-24 against `main` (`791919b`), all failing:
-  - `tests/Rebalancer.UnitTests/StoppedStateTests.cs` (SQL Server, no Docker):
-    `AStoppedClient_ReportsStopped_WithNoResources` (expected `Stopped`, actual `PendingAssignment`);
-    `BlockAsync_ReturnsOnceTheClientIsStoppedElsewhere` (still waiting 5 s after `StopAsync`).
-  - `*PausedNodeTests.AStoppedClient_ReportsStopped` (real SQL Server and Redis): actual `PendingAssignment`.
-  - `ZooKeeper/SingleClientTests.GivenSingleClient_WhenStopped_ThenReportsStopped` (both modes, README ensemble):
-    actual `NotStarted`.
+    - `tests/Rebalancer.UnitTests/StoppedStateTests.cs` (SQL Server, no Docker):
+      `AStoppedClient_ReportsStopped_WithNoResources` (expected `Stopped`, actual `PendingAssignment`);
+      `BlockAsync_ReturnsOnceTheClientIsStoppedElsewhere` (still waiting 5 s after `StopAsync`).
+    - `*PausedNodeTests.AStoppedClient_ReportsStopped` (real SQL Server and Redis): actual `PendingAssignment`.
+    - `ZooKeeper/SingleClientTests.GivenSingleClient_WhenStopped_ThenReportsStopped` (both modes, README ensemble):
+      actual `NotStarted`.
 - The unit tests pass against a throwaway prototype of corrective action 1 on SQL Server (a `stopped` flag set after a
   clean stop, checked after `aborted`); the prototype was discarded.
 
@@ -136,11 +136,11 @@ the non-randomised ZooKeeper suite (44/44, including `DisconnectionTests` and `N
   the client is stopped, and the health check reports a stopped client `Unhealthy`, as ADR-0023 specifies. An aborted
   ZooKeeper client's `GetAssignedResources()` now reports `Aborted` too. The release notes list each visible change.
 - **Preventive action verification:**
-  - **Done:** regression tests `StoppedStateTests` (unit), `*PausedNodeTests.AStoppedClient_ReportsStopped` (real SQL
-    Server and Redis) and `ZooKeeper/SingleClientTests.GivenSingleClient_WhenStopped_ThenReportsStopped` (both modes);
-    each failed on `791919b` and passes with the fix.
-  - **Done:** release notes `docs/release-notes/4.3.2.md`.
-  - **Governance change:** N/A. A code defect with a test gap, not a gap in rules, skills or personas.
+    - **Done:** regression tests `StoppedStateTests` (unit), `*PausedNodeTests.AStoppedClient_ReportsStopped` (real SQL
+      Server and Redis) and `ZooKeeper/SingleClientTests.GivenSingleClient_WhenStopped_ThenReportsStopped` (both modes);
+      each failed on `791919b` and passes with the fix.
+    - **Done:** release notes `docs/release-notes/4.3.2.md`.
+    - **Governance change:** N/A. A code defect with a test gap, not a gap in rules, skills or personas.
 
 ## Sources
 

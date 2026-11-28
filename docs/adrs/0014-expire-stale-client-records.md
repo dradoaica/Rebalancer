@@ -37,12 +37,12 @@ when a client record may be removed, and by whom.
 ## Considered Options
 
 * **A. Expire by keep-alive age, done by the coordinator.**
-  * During each heartbeat, the current coordinator deletes records of its resource group whose `LastKeepAlive` is older
-    than a retention period. The default is 10 × the keep-alive expiry period; it is configurable.
-  * The delete is guarded by the coordinator's fencing token, like the other coordinator writes.
-  * A node that comes back after its record expired re-registers automatically. That is new behavior: today a provider
-    calls `CreateClientAsync` only at start or when the host calls `RecreateClientAsync`, and a missing record makes
-    the Redis keep-alive fail with "No client exists".
+    * During each heartbeat, the current coordinator deletes records of its resource group whose `LastKeepAlive` is older
+      than a retention period. The default is 10 × the keep-alive expiry period; it is configurable.
+    * The delete is guarded by the coordinator's fencing token, like the other coordinator writes.
+    * A node that comes back after its record expired re-registers automatically. That is new behavior: today a provider
+      calls `CreateClientAsync` only at start or when the host calls `RecreateClientAsync`, and a missing record makes
+      the Redis keep-alive fail with "No client exists".
 * **B. Delete on clean shutdown only:** the provider deletes its own record when stopped. Crashed nodes still leak.
 * **C. Operator job:** document a cleanup script (TM-0002 / TM-0003 follow-ups); no library change.
 * **D. Redis expiry:** `EXPIRE` works on whole keys only. Per-field expiry (`HEXPIRE`) exists only in newer Redis

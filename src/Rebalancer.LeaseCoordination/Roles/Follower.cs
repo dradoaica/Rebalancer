@@ -13,6 +13,7 @@ namespace Rebalancer.LeaseCoordination.Roles;
 internal class Follower
 {
     private readonly IClientService clientService;
+    private readonly LocalActivity localActivity;
     private readonly IRebalancerLogger logger;
     private readonly ResourceGroupStore store;
     private PendingStart pendingStart;
@@ -22,6 +23,7 @@ internal class Follower
         this.logger = logger;
         this.clientService = clientService;
         this.store = store;
+        localActivity = new LocalActivity(store);
     }
 
     /// <summary>Forgets a grant whose start is still delayed (PRB-0007), e.g. when the node changes role.</summary>
@@ -34,7 +36,13 @@ internal class Follower
         CancellationToken token
     )
     {
-        var (self, _) = await KeepAliveOrReRegisterAsync(followerClientId, clientEvent.ResourceGroup, onChangeActions);
+        var (self, _) = await localActivity.KeepAliveOrReRegisterAsync(
+            clientService,
+            logger,
+            followerClientId,
+            clientEvent.ResourceGroup,
+            onChangeActions
+        );
         logger.Debug(
             followerClientId.ToString(),
             $"FOLLOWER : Keep Alive sent. Coordinator: {self.CoordinatorStatus} Client: {self.ClientStatus}"
@@ -73,18 +81,7 @@ internal class Follower
             {
                 logger.Info(followerClientId.ToString(), "-------------- Stopping activity ---------------");
                 logger.Debug(followerClientId.ToString(), "FOLLOWER : Invoking on stop actions");
-                foreach (var stopAction in onChangeActions.OnStopActions)
-                {
-                    stopAction.Invoke();
-                }
-
-                store.SetResources(
-                    new SetResourcesRequest
-                    {
-                        AssignmentStatus = AssignmentStatus.AssignmentInProgress,
-                        Resources = new List<string>(),
-                    }
-                );
+                localActivity.Stop(onChangeActions);
                 await clientService.SetClientStatusAsync(followerClientId, ClientStatus.Waiting);
                 logger.Info(followerClientId.ToString(), $"FOLLOWER : State= {self.ClientStatus} -> WAITING");
             }
@@ -149,41 +146,6 @@ internal class Follower
             {
                 logger.Debug(followerClientId.ToString(), $"FOLLOWER : State= {self.ClientStatus}");
             }
-        }
-    }
-
-    // ADR-0014: a record can expire while this node is paused. The node may still run resources that were reassigned
-    // since, so it stops them before it registers again (the same safety rule as for a demoted coordinator).
-    private async Task<(Client Self, bool ReRegistered)> KeepAliveOrReRegisterAsync(
-        Guid clientId,
-        string resourceGroup,
-        OnChangeActions onChangeActions
-    )
-    {
-        try
-        {
-            return (await clientService.KeepAliveAsync(clientId), false);
-        }
-        catch (ClientNotFoundException)
-        {
-            logger.Warn(clientId.ToString(), "Client record expired: stopping local activity and registering again");
-            if (store.GetResources().AssignmentStatus != AssignmentStatus.AssignmentInProgress)
-            {
-                foreach (var onStopAction in onChangeActions.OnStopActions)
-                {
-                    onStopAction.Invoke();
-                }
-            }
-
-            store.SetResources(
-                new SetResourcesRequest
-                {
-                    AssignmentStatus = AssignmentStatus.AssignmentInProgress,
-                    Resources = new List<string>(),
-                }
-            );
-            await clientService.CreateClientAsync(resourceGroup, clientId);
-            return (await clientService.KeepAliveAsync(clientId), true);
         }
     }
 }

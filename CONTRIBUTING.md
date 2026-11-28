@@ -43,10 +43,23 @@ The integration tests run at most 3 at a time (`tests/Rebalancer.IntegrationTest
 its own containers; with more memory for Docker, raise it with `-- xUnit.MaxParallelThreads=N`. The network-fault
 tests run alone after the others: they check that a degraded group converges in time, which a loaded machine can miss.
 
-CI ([ADR-0035](docs/adrs/0035-tests-and-dependency-scan-in-ci.md)): `.github/workflows/tests.yml` runs the build, the
-unit tests, the dependency scan (`scripts/check-vulnerable-packages.sh`, which fails on High or Critical) and the
-integration tests without ZooKeeper on every pull request and push to `main`; the release workflow runs the unit tests
-and the scan before it publishes. The ZooKeeper suites stay manual.
+CI ([ADR-0041](docs/adrs/0041-publish-on-a-github-release-after-the-integration-suites.md), superseding ADR-0035):
+`.github/workflows/tests.yml` runs the build, the unit tests, the dependency scan
+(`scripts/check-vulnerable-packages.sh`, which fails on High or Critical), the integration tests without ZooKeeper and
+a ZooKeeper smoke run on every pull request and push to `main`. The smoke run starts the README's three-node ensemble
+and runs `SingleClientTests`, `AclTests`, `BarrierOwnershipTests` and `ZooKeeperTelemetryTests`; it is optional on pull
+requests until it has passed three runs in a row. The other ZooKeeper suites stay manual.
+
+Releasing: a push to `main` publishes nothing. Packages are published by `.github/workflows/release.yml` when a person
+publishes a GitHub release whose tag is `v<Version>` of `src/Directory.Build.props`; the workflow checks the tag, runs
+every job of `tests.yml` (the ZooKeeper smoke run included) for that tag, and only then packs and pushes:
+
+```shell
+gh release create v6.1.0 --target <commit> --title 6.1.0 --notes-file docs/release-notes/6.1.0.md
+```
+
+A release created by a workflow with the default `GITHUB_TOKEN` triggers no workflow; to publish an existing tag again
+(e.g. after a failed push), run the workflow by hand with that tag.
 
 The ZooKeeper suites also run the randomised tests, about 46 hours in total; cap each with
 `REBALANCER_RANDOMISED_TEST_MAX_MINUTES` (see the README, "Building and testing").

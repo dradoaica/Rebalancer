@@ -39,20 +39,20 @@ types). No stored data, key or format change. Release notes: `docs/release-notes
   stays in the ACL. The scripts never re-encode a record: Lua's `cjson`
   turns `[]` into `{}` (seen on Redis 7.0 and Valkey 8.1, neither has `decode_array_with_array_mt`); they write
   Newtonsoft's text with the other writers' fields (keep-alive, status or token) filled in as text.
-  - Lease guard (ADR-0026) unchanged in meaning: the lease names the coordinator and its token. A coordinator's write
-    no longer fails because its own renewal or another node's keep-alive changed a field.
-  - ACL: `+eval +evalsha` added to the per-group user; verified sufficient on both servers (not all of `@scripting`).
-    StackExchange.Redis sends `EVAL` once, then `EVALSHA`, and tries `SCRIPT LOAD`, which the user is denied and the
-    writes do not need (seen with `MONITOR` and `ACL LOG` on Redis 7.0, 2026-11-02).
-  - **Deviations from ADR-0037's implementation outline** ("to be confirmed in review"): the scripts are sent with
-    `IDatabase.ScriptEvaluateAsync(string)` rather than `LuaScript` (same commands on the wire, see above); a write
-    is two or three round trips, not one (a read or `TIME` before the script, so that the decisions stay in .NET);
-    the scripts decode JSON with `cjson` but never encode a record (cjson's `[]` → `{}`); and the lease writes keep
-    a retry loop for a change of the lease field itself.
-  - Tests: `RedisClientRecordTests.AScriptOfThePerGroupUser_CannotReachAnotherGroupsKeys` (declared and undeclared
-    keys refused on both servers; TM-0003 revision 7's open point),
-    `RecordsWrittenByTheScripts_StayNewtonsoftJson` (byte-identical to Newtonsoft's encoding, with awkward resource
-    names); the ACL user tests with the new commands.
+    - Lease guard (ADR-0026) unchanged in meaning: the lease names the coordinator and its token. A coordinator's write
+      no longer fails because its own renewal or another node's keep-alive changed a field.
+    - ACL: `+eval +evalsha` added to the per-group user; verified sufficient on both servers (not all of `@scripting`).
+      StackExchange.Redis sends `EVAL` once, then `EVALSHA`, and tries `SCRIPT LOAD`, which the user is denied and the
+      writes do not need (seen with `MONITOR` and `ACL LOG` on Redis 7.0, 2026-11-02).
+    - **Deviations from ADR-0037's implementation outline** ("to be confirmed in review"): the scripts are sent with
+      `IDatabase.ScriptEvaluateAsync(string)` rather than `LuaScript` (same commands on the wire, see above); a write
+      is two or three round trips, not one (a read or `TIME` before the script, so that the decisions stay in .NET);
+      the scripts decode JSON with `cjson` but never encode a record (cjson's `[]` → `{}`); and the lease writes keep
+      a retry loop for a change of the lease field itself.
+    - Tests: `RedisClientRecordTests.AScriptOfThePerGroupUser_CannotReachAnotherGroupsKeys` (declared and undeclared
+      keys refused on both servers; TM-0003 revision 7's open point),
+      `RecordsWrittenByTheScripts_StayNewtonsoftJson` (byte-identical to Newtonsoft's encoding, with awkward resource
+      names); the ACL user tests with the new commands.
 - **ADR-0034, 6.0 step (Tier 1, accepted):** `ClientEvent`, `CoordinatorToken`, `EventType`, `AssignmentStatus`,
   Redis `ResourceGroup`, `Resources.Resource`, `Utils.Constants`, SQL Server `Connections.ConnectionHelper` internal;
   `[Obsolete]` and the `RBR0034` suppressions removed; `PublicApiContractTests`.
@@ -96,13 +96,13 @@ are removed, and Redis hosts with a per-group ACL user must change their ACL bef
   this branch (6.0.0), each node a separate process; `redis:7.0`, both versions as the documented 6.0 per-group ACL
   user, one group per scenario seeded in the per-group layout, resources `r1`–`r4`, lease expiry 5 s, heartbeat
   1 s. No two nodes held a resource at once in any scenario:
-  - **together:** 6.0 took `r1,r2`, 5.2 `r3,r4`; both stopped cleanly reporting `Stopped`.
-  - **5.2 joins a running 6.0 node:** 6.0 held all four, the group rebalanced to two each, 6.0 took all four again
-    when 5.2 stopped.
-  - **5.2 killed (`SIGKILL`):** 6.0 took all four 10 s later. **6.0 killed:** 5.2 took all four 10 s later (as in
-    CR-0013's rehearsal, 10.1–10.3 s).
-  - `ACL LOG` denials: the handshake commands as before, `script|load` (see Scope), and reads of the 2.x key
-    `Dictionary:RBR:Clients` (the optional 2.x migration, skipped when not permitted, ADR-0015).
+    - **together:** 6.0 took `r1,r2`, 5.2 `r3,r4`; both stopped cleanly reporting `Stopped`.
+    - **5.2 joins a running 6.0 node:** 6.0 held all four, the group rebalanced to two each, 6.0 took all four again
+      when 5.2 stopped.
+    - **5.2 killed (`SIGKILL`):** 6.0 took all four 10 s later. **6.0 killed:** 5.2 took all four 10 s later (as in
+      CR-0013's rehearsal, 10.1–10.3 s).
+    - `ACL LOG` denials: the handshake commands as before, `script|load` (see Scope), and reads of the 2.x key
+      `Dictionary:RBR:Clients` (the optional 2.x migration, skipped when not permitted, ADR-0015).
 - [x] Formatting (Rider, `bec3161`): layout only, no word of a record changed; `govern_check.py --base main` reports it
   as GOV-10 on ADR-0036, ADR-0037 and CR-0015, a formatting exception made at dradoaica's request (in session
   2026-11-02). In code, the Lua script text is unchanged (only the C# concatenations are wrapped).
@@ -166,16 +166,15 @@ the approval covers them passing. A failure among them is reported to dradoaica 
   download counts; dradoaica stated they were 0. GitHub's documentation describes restoring a deleted version within
   30 days.
 - **Deviations:**
-  - The second validation check ("Tests" on the same push) was not waited for, at dradoaica's request; the same suites
-    passed locally on the final tree (Preconditions).
-  - The rollback plan ("Redeploy 5.2.0") now needs a host's own copy of the 5.2.0 packages, or the deleted versions
-    restored within 30 days. The migration guide and the release notes say so (corrected after the release).
+    - The second validation check ("Tests" on the same push) was not waited for, at dradoaica's request; the same suites
+      passed locally on the final tree (Preconditions).
+    - The rollback plan ("Redeploy 5.2.0") now needs a host's own copy of the 5.2.0 packages, or the deleted versions
+      restored within 30 days. The migration guide and the release notes say so (corrected after the release).
 - **Follow-ups:**
-  - Record the outcome of the "Tests" run on `a02798e`.
-  - PRB-0009 closure review (the fix and its regression test are done; dradoaica).
-  - NuGet descriptions for the six packages without one (predates 6.0; next release).
-- **Follow-up done (appended 2026-11-02):** the "Tests" run on `a02798e` succeeded, 21:09:51–21:32:38 UTC
-  (https://github.com/dradoaica/Rebalancer/actions/runs/41525806826): every step, and the integration tests without
+    - Record the outcome of the "Tests" run on `a02798e`.
+    - PRB-0009 closure review (the fix and its regression test are done; dradoaica).
+    - NuGet descriptions for the six packages without one (predates 6.0; next release).
+- **Follow-up done (appended 2026-11-02):** the "Tests" run on `a02798e` succeeded, 21:09:51–21:32:38 UTC (https://github.com/dradoaica/Rebalancer/actions/runs/41525806826): every step, and the integration tests without
   ZooKeeper 117/117 in 21.0 min, as locally. Both validation checks are met.
 
 ## Sources

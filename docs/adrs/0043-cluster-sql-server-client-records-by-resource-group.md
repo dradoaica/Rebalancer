@@ -21,24 +21,23 @@ ADR-0040 (Accepted 2026-11-28) adds `IX_Clients_ResourceGroup ON RBR.Clients (Re
 reads of its group stop scanning every group's records. Implementing it (branch `agent/v6.1`, not released) included
 measuring what SQL Server does with it, and the result contradicts the record's premise.
 
-Measured on 2026-11-28, SQL Server 2022 CU14 (the integration tests' image): the statements as the code sends them
-(`sp_executesql`, `@ResourceGroup varchar(100)`), statistics with `FULLSCAN`, rows with a 4-entry `Resources` value;
+Measured on 2026-11-28, SQL Server 2022 CU14 (the integration tests' image): the statements as the code sends them (`sp_executesql`, `@ResourceGroup varchar(100)`), statistics with `FULLSCAN`, rows with a 4-entry `Resources` value;
 logical reads of `RBR.Clients` per statement:
 
-| Rows (groups × nodes)   | Shape                                      | Group read | Keep-alive | Expiry `DELETE`, rows due |
-|-------------------------|--------------------------------------------|-----------:|-----------:|--------------------------:|
-| 720 (120 × 6)           | 6.0, no index                              |         12 |          2 |                        15 |
-|                         | ADR-0040, `(ResourceGroup)`                | 12 (unused)|          2 |                        22 |
-|                         | covering, `INCLUDE (…, LastKeepAlive, …)`  |          2 |          4 |                        34 |
-|                         | clustered `(ResourceGroup, ClientId)`      |          3 |          4 |                        16 |
-| 12,000 (2,000 × 6)      | 6.0, no index                              |        162 |          2 |                       165 |
-|                         | ADR-0040                                   |         15 |          2 |                        35 |
-|                         | covering                                   |          2 |          4 |                        34 |
-|                         | clustered                                  |          3 |          4 |                        16 |
-| 6,000 (120 × 50)        | 6.0, no index                              |         81 |          2 |                        84 |
-|                         | ADR-0040                                   | 81 (unused)|          2 |                       179 |
-|                         | covering                                   |          2 |          4 |                       310 |
-|                         | clustered                                  |          4 |          4 |                       105 |
+| Rows (groups × nodes) | Shape                                     |  Group read | Keep-alive | Expiry `DELETE`, rows due |
+|-----------------------|-------------------------------------------|------------:|-----------:|--------------------------:|
+| 720 (120 × 6)         | 6.0, no index                             |          12 |          2 |                        15 |
+|                       | ADR-0040, `(ResourceGroup)`               | 12 (unused) |          2 |                        22 |
+|                       | covering, `INCLUDE (…, LastKeepAlive, …)` |           2 |          4 |                        34 |
+|                       | clustered `(ResourceGroup, ClientId)`     |           3 |          4 |                        16 |
+| 12,000 (2,000 × 6)    | 6.0, no index                             |         162 |          2 |                       165 |
+|                       | ADR-0040                                  |          15 |          2 |                        35 |
+|                       | covering                                  |           2 |          4 |                        34 |
+|                       | clustered                                 |           3 |          4 |                        16 |
+| 6,000 (120 × 50)      | 6.0, no index                             |          81 |          2 |                        84 |
+|                       | ADR-0040                                  | 81 (unused) |          2 |                       179 |
+|                       | covering                                  |           2 |          4 |                       310 |
+|                       | clustered                                 |           4 |          4 |                       105 |
 
 * At ADR-0040's own sizing (the enterprise chatbot, 120 groups of 6 nodes) the optimizer does not use the index: a
   seek plus one key lookup per node costs more than scanning the 12-page table. It is not used for large groups
@@ -89,8 +88,7 @@ Deployment (to be confirmed in review):
   `CX_Clients_ResourceGroup` clustered on `(ResourceGroup, ClientId)`.
 * Existing databases: optional `db/sqlserver/upgrade/6.1-cluster-clients-by-resource-group.sql`, run by the schema
   owner, in one transaction (`SET XACT_ABORT ON`): drop `IX_Clients_ResourceGroup` if present (from a pre-release
-  build of ADR-0040), drop `ConsumersPK`, create the clustered index, add `ConsumersPK` nonclustered; idempotent
-  (does nothing once `CX_Clients_ResourceGroup` exists). Offline outside Enterprise and Azure SQL; milliseconds at
+  build of ADR-0040), drop `ConsumersPK`, create the clustered index, add `ConsumersPK` nonclustered; idempotent (does nothing once `CX_Clients_ResourceGroup` exists). Offline outside Enterprise and Azure SQL; milliseconds at
   one row per node. Rollback script: the reverse, restoring the 6.0 shape.
 * No code change: every statement filters by `ResourceGroup` or `ClientId` as today; no node depends on the shape.
 

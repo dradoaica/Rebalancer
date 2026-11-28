@@ -28,6 +28,7 @@ internal sealed class LeaseCoordinatedProvider : IRebalancerProvider
     private readonly Coordinator coordinator;
     private readonly Follower follower;
     private readonly ILeaseService leaseService;
+    private readonly LocalActivity localActivity;
     private readonly IRebalancerLogger logger;
 
     // backend work after the start check and before the client record is created (resource group, client id)
@@ -62,6 +63,7 @@ internal sealed class LeaseCoordinatedProvider : IRebalancerProvider
         this.clientService = clientService;
         this.onStarting = onStarting;
         store = new ResourceGroupStore();
+        localActivity = new LocalActivity(store);
         clientId = Guid.NewGuid();
         coordinator = new Coordinator(backend, logger, resourceService, clientService, store);
         follower = new Follower(logger, clientService, store);
@@ -117,6 +119,12 @@ internal sealed class LeaseCoordinatedProvider : IRebalancerProvider
 
                         // cancel child tasks
                         childTaskCts.Cancel();
+
+                        // PRB-0010: the role task ends before any handler is stopped below; still running, it could start
+                        // the handlers after the error path stopped them, and they would keep running. Only the role
+                        // task starts handlers, so the leadership task is not waited for here: its lease calls take no
+                        // token and may run for a connect timeout, while no keep-alive is sent (awaited further down)
+                        await WhenEndedAsync(roleTask);
 
                         if (parentToken.IsCancellationRequested)
                         {
@@ -350,30 +358,21 @@ internal sealed class LeaseCoordinatedProvider : IRebalancerProvider
     // StopAsync raises OnUnassignment, as documented and as ZooKeeper does; only if the handlers were started
     private void InvokeOnStopForCleanStop(OnChangeActions onChangeActions)
     {
-        if (store.GetResources().AssignmentStatus == AssignmentStatus.AssignmentInProgress)
+        if (!localActivity.IsAssigned)
         {
             return;
         }
 
         try
         {
-            foreach (var onStopAction in onChangeActions.OnStopActions)
-            {
-                onStopAction.Invoke();
-            }
+            localActivity.InvokeStopHandlers(onChangeActions);
         }
         catch (Exception ex)
         {
             logger.Error(clientId.ToString(), ex.ToString());
         }
 
-        store.SetResources(
-            new SetResourcesRequest
-            {
-                AssignmentStatus = AssignmentStatus.AssignmentInProgress,
-                Resources = new List<string>(),
-            }
-        );
+        localActivity.MarkPending();
     }
 
     private void InvokeOnStop(OnChangeActions onChangeActions)
@@ -383,10 +382,7 @@ internal sealed class LeaseCoordinatedProvider : IRebalancerProvider
         follower.CancelPendingStart();
         try
         {
-            foreach (var onErrorAction in onChangeActions.OnStopActions)
-            {
-                onErrorAction.Invoke();
-            }
+            localActivity.InvokeStopHandlers(onChangeActions);
         }
         catch (Exception ex)
         {
@@ -394,13 +390,20 @@ internal sealed class LeaseCoordinatedProvider : IRebalancerProvider
         }
 
         // PRB-0005: the handlers are stopped, so the client no longer reports its old assignment
-        store.SetResources(
-            new SetResourcesRequest
-            {
-                AssignmentStatus = AssignmentStatus.AssignmentInProgress,
-                Resources = new List<string>(),
-            }
-        );
+        localActivity.MarkPending();
+    }
+
+    // waits for the tasks without throwing: their faults are read (and reported) by the caller
+    private static async Task WhenEndedAsync(params Task[] tasks)
+    {
+        try
+        {
+            await Task.WhenAll(tasks);
+        }
+        catch (Exception)
+        {
+            // observed through each task's IsFaulted / Exception
+        }
     }
 
     private Task StartLeadershipTask(CancellationToken token, BlockingCollection<ClientEvent> clientEvents) =>
@@ -423,7 +426,7 @@ internal sealed class LeaseCoordinatedProvider : IRebalancerProvider
                         }
                         else if (response.Result == LeaseResult.Denied) // is a Follower
                         {
-                            PostFollowerEvent(response.Lease.ExpiryPeriod, clientEvents);
+                            PostFollowerEvent(response.Lease, clientEvents);
                             await WaitFor(GetInterval(response.Lease.HeartbeatPeriod), token);
                         }
                         else if (response.Result == LeaseResult.NoLease)
@@ -457,7 +460,7 @@ internal sealed class LeaseCoordinatedProvider : IRebalancerProvider
     {
         CoordinatorToken coordinatorToken = new();
         leaseFencingToken = lease.FencingToken;
-        PostLeaderEvent(lease.FencingToken, lease.ExpiryPeriod, coordinatorToken, clientEvents);
+        PostLeaderEvent(lease, coordinatorToken, clientEvents);
         await WaitFor(GetInterval(lease.HeartbeatPeriod), token, coordinatorToken);
 
         // lease renewal loop
@@ -474,12 +477,12 @@ internal sealed class LeaseCoordinatedProvider : IRebalancerProvider
             );
             if (response.Result == LeaseResult.Granted)
             {
-                PostLeaderEvent(lease.FencingToken, lease.ExpiryPeriod, coordinatorToken, clientEvents);
+                PostLeaderEvent(lease, coordinatorToken, clientEvents);
                 await WaitFor(GetInterval(lease.HeartbeatPeriod), token, coordinatorToken);
             }
             else if (response.Result == LeaseResult.Denied)
             {
-                PostFollowerEvent(lease.ExpiryPeriod, clientEvents);
+                PostFollowerEvent(lease, clientEvents);
                 await WaitFor(GetInterval(lease.HeartbeatPeriod), token);
                 break;
             }
@@ -534,12 +537,13 @@ internal sealed class LeaseCoordinatedProvider : IRebalancerProvider
         TimeSpan.FromMilliseconds(heartbeatPeriod.TotalMilliseconds / 2.5);
 
     private void PostLeaderEvent(
-        int fencingToken,
-        TimeSpan keepAliveExpiryPeriod,
+        Lease lease,
         CoordinatorToken coordinatorToken,
         BlockingCollection<ClientEvent> clientEvents
     )
     {
+        var fencingToken = lease.FencingToken;
+        var keepAliveExpiryPeriod = lease.ExpiryPeriod;
         logger.Debug(clientId.ToString(), $"{clientId} is leader");
         isCoordinator = true;
         ClientEvent clientEvent = new()
@@ -551,12 +555,14 @@ internal sealed class LeaseCoordinatedProvider : IRebalancerProvider
             KeepAliveExpiryPeriod = keepAliveExpiryPeriod,
             ClientRecordRetention = ClientOptions.GetClientRecordRetention(currentClientOptions, keepAliveExpiryPeriod),
             OnAssignmentDelay = currentClientOptions.OnAssignmentDelay,
+            TickInterval = GetInterval(lease.HeartbeatPeriod),
         };
         clientEvents.Add(clientEvent);
     }
 
-    private void PostFollowerEvent(TimeSpan keepAliveExpiryPeriod, BlockingCollection<ClientEvent> clientEvents)
+    private void PostFollowerEvent(Lease lease, BlockingCollection<ClientEvent> clientEvents)
     {
+        var keepAliveExpiryPeriod = lease.ExpiryPeriod;
         logger.Debug(clientId.ToString(), $"{clientId} is follower");
         isCoordinator = false;
         ClientEvent clientEvent = new()
@@ -565,6 +571,7 @@ internal sealed class LeaseCoordinatedProvider : IRebalancerProvider
             ResourceGroup = currentResourceGroup,
             KeepAliveExpiryPeriod = keepAliveExpiryPeriod,
             OnAssignmentDelay = currentClientOptions.OnAssignmentDelay,
+            TickInterval = GetInterval(lease.HeartbeatPeriod),
         };
         clientEvents.Add(clientEvent);
     }

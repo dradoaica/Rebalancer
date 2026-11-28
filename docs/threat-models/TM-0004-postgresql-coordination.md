@@ -52,16 +52,16 @@ implementation (US-0026); controls marked "to verify" are confirmed by its tests
 - **Out of scope:** PostgreSQL hardening (patching, `pg_hba.conf`, backups, auditing extensions); PostgreSQL-compatible
   stores (CockroachDB, YugabyteDB, Aurora), which need their own models; provisioning tools.
 - **Assumptions:**
-  - The connection string is supplied by the host application and is a secret.
-  - The operator creates the schema and seeds `resource_groups` and `resources`.
-  - All nodes of all resource groups that share a database use roles with equal rights.
-  - The database is a single primary, or a primary with standbys; nodes always write to the primary.
+    - The connection string is supplied by the host application and is a secret.
+    - The operator creates the schema and seeds `resource_groups` and `resources`.
+    - All nodes of all resource groups that share a database use roles with equal rights.
+    - The database is a single primary, or a primary with standbys; nodes always write to the primary.
 - **Trust boundaries:**
-  1. Application process ↔ PostgreSQL (network, PostgreSQL wire protocol).
-  2. Rebalancer nodes ↔ other database roles that can reach the `rbr` schema, or any schema on the role's
-     `search_path`.
-  3. Resource group ↔ resource group: no boundary inside the schema (see Elevation of Privilege).
-  4. Primary ↔ standby: what a standby has not received is lost on failover (see Tampering T3).
+    1. Application process ↔ PostgreSQL (network, PostgreSQL wire protocol).
+    2. Rebalancer nodes ↔ other database roles that can reach the `rbr` schema, or any schema on the role's
+       `search_path`.
+    3. Resource group ↔ resource group: no boundary inside the schema (see Elevation of Privilege).
+    4. Primary ↔ standby: what a standby has not received is lost on failover (see Tampering T3).
 
 ## Asset and data classification
 
@@ -188,11 +188,11 @@ implementation (US-0026); controls marked "to verify" are confirmed by its tests
 ## Residual risk and acceptance
 
 - Residual risks after mitigations:
-  - **No authentication of nodes beyond the role,** and no per-group isolation (as TM-0002).
-  - **Lost lease writes on failover** with asynchronous standbys (T4): bounded by the ADR-0026 guard, not removed;
-    accepted only with the deployment guidance in place.
-  - **Telemetry exports group names** (`rebalancer.backend` = `postgresql`, ADR-0022): Low, as for the other backends.
-  - **No audit trail** unless the database provides one.
+    - **No authentication of nodes beyond the role,** and no per-group isolation (as TM-0002).
+    - **Lost lease writes on failover** with asynchronous standbys (T4): bounded by the ADR-0026 guard, not removed;
+      accepted only with the deployment guidance in place.
+    - **Telemetry exports group names** (`rebalancer.backend` = `postgresql`, ADR-0022): Low, as for the other backends.
+    - **No audit trail** unless the database provides one.
 - Decision: accepted by dradoaica (service owner and security / architecture reviewer), in session 2026-11-01.
 
 ## Dependencies and follow-ups

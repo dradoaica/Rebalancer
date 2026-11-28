@@ -86,6 +86,10 @@ Other languages would need their own implementation of the protocol.
 - [Architecture overview](docs/architecture/rebalancer-overview.md) — component diagram
 - [Architectural decision records](docs/adrs/) — `docs/adrs/`
 - [User stories](docs/user-stories/) — `docs/user-stories/`
+- [Release notes 6.1.0](docs/release-notes/6.1.0.md) — async client API (`await using`, async handlers,
+  `WaitForAssignmentAsync`), a hosted client for the Generic Host, three fixes for SQL Server / PostgreSQL / Redis
+  (PRB-0010, PRB-0011, PRB-0012), SQL Server client records stored by group (optional upgrade), releases published from
+  GitHub releases
 - [Release notes 6.0.0](docs/release-notes/6.0.0.md) and [migration guide](docs/release-notes/migrating-to-6.0.md) —
   Redis writes as server-side scripts (per-group ACL user: add `+eval +evalsha`), the types deprecated in 5.2 internal
 - [Release notes 5.2.0](docs/release-notes/5.2.0.md) — a Redis group settles more reliably over slow links,
@@ -143,6 +147,20 @@ var client = provider.GetRequiredService<RebalancerClient>();
 Alternatively use `AddRebalancerPostgreSql`, `AddRebalancerRedis`, `AddRebalancerZooKeeper`, or
 `AddRebalancerProvider(_ => new MyProvider(...))`. Without DI, pass the provider explicitly:
 `new RebalancerClient(new SqlServerProvider(connectionString))`.
+
+For a client that lives as long as the host (.NET Generic Host, since 6.1,
+[ADR-0039](docs/adrs/0039-hosted-service-registration-of-a-rebalancer-client.md)), register a hosted client per group
+with an `IRebalancerHandler`; it starts with the host and stops, its unassignment awaited, before the host exits:
+
+```csharp
+builder.Services.AddRebalancerHostedClient<OrdersHandler>("orders", _ => new SqlServerProvider(connectionString));
+builder.Services.AddHealthChecks().AddRebalancerHostedClient("orders");
+```
+
+Without DI, the client is async too
+(6.1, [ADR-0038](docs/adrs/0038-async-lifecycle-and-handlers-of-the-rebalancer-client.md)):
+`await using var client = …`, `client.AddOnAssignmentHandler(async (args, token) => …)`,
+`client.AddOnUnassignmentHandler(async token => …)` and `await client.WaitForAssignmentAsync(token)`.
 
 Since 3.0 there is no static `Providers.Register` registry and no parameterless `RebalancerClient()`
 ([ADR 0013](docs/adrs/0013-explicit-providers-only-remove-static-registry.md)). Upgrading from 2.x:

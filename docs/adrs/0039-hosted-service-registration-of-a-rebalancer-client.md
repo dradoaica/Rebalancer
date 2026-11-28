@@ -50,12 +50,10 @@ Chosen option: "B. The same API in `Rebalancer.Extensions.DependencyInjection`",
 2026-11-28 (the first draft of this record proposed A): no new package to version, document and scan, and the hosted
 registration sits next to the registrations it builds on.
 
-The strongest argument against B: every user of the DI package, including hosts that do not run the Generic Host
-(the README's `ServiceCollection` example), now takes `Microsoft.Extensions.Hosting.Abstractions` 10.0.x, and a
+The strongest argument against B: every user of the DI package, including hosts that do not run the Generic Host (the README's `ServiceCollection` example), now takes `Microsoft.Extensions.Hosting.Abstractions` 10.0.x, and a
 dependency added to a package cannot be removed before 7.0. It is not one assembly: for `net10.0` it brings the
 Configuration, DependencyInjection, Diagnostics, FileProviders and Logging abstractions, of which the DI package has
-DependencyInjection and (through `Rebalancer.Core`) Logging today, so three are new, with what they depend on
-(`Microsoft.Extensions.Primitives`). The cost is small where it lands:
+DependencyInjection and (through `Rebalancer.Core`) Logging today, so three are new, with what they depend on (`Microsoft.Extensions.Primitives`). The cost is small where it lands:
 ASP.NET Core and Worker Service hosts already have all of them, and so does every user of
 `Rebalancer.Extensions.Diagnostics.HealthChecks`, because `Microsoft.Extensions.Diagnostics.HealthChecks` depends on
 the Hosting abstractions. Only hosts outside the Generic Host and without the health check gain assemblies they do not

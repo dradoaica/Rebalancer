@@ -11,6 +11,7 @@
 
     <ItemGroup>
         <PackageReference Include="Microsoft.Data.SqlClient" Version="7.1.1"/>
+        <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="10.0.14"/>
         <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.11.0"/>
         <PackageReference Include="StackExchange.Redis" Version="3.4.29"/>
         <PackageReference Include="StackExchange.Redis.DataTypes" Version="2.0.0"/>
@@ -33,6 +34,7 @@
 
     <ItemGroup>
         <ProjectReference Include="..\..\src\Rebalancer.Core\Rebalancer.Core.csproj"/>
+        <ProjectReference Include="..\..\src\Rebalancer.Extensions.DependencyInjection\Rebalancer.Extensions.DependencyInjection.csproj"/>
         <ProjectReference Include="..\..\src\Rebalancer.Extensions.Diagnostics.HealthChecks\Rebalancer.Extensions.Diagnostics.HealthChecks.csproj"/>
         <ProjectReference Include="..\..\src\Rebalancer.PostgreSql\Rebalancer.PostgreSql.csproj"/>
         <ProjectReference Include="..\..\src\Rebalancer.Redis\Rebalancer.Redis.csproj"/>
@@ -54,6 +56,10 @@
             <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
         </Content>
         <Content Include="..\..\db\sqlserver\RebalancerLeastPrivilege.sql" Link="SqlServer\RebalancerLeastPrivilege.sql">
+            <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+        </Content>
+        <!-- ADR-0043: the optional upgrade and its rollback -->
+        <Content Include="..\..\db\sqlserver\upgrade\*.sql" LinkBase="SqlServer">
             <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
         </Content>
         <!-- the shipped PostgreSQL scripts, so the tests run what operators run (US-0026, criterion 3) -->

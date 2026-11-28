@@ -1,18 +1,32 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
 namespace Rebalancer.Core;
 
 /// <summary>Creates a Rebalancer client node that participates in a resource group</summary>
-public class RebalancerClient : IDisposable
+public class RebalancerClient : IDisposable, IAsyncDisposable
 {
+    // how long Dispose and DisposeAsync wait for the stop handlers of a client that was not stopped first
+    private static readonly TimeSpan DisposeStopTimeout = TimeSpan.FromSeconds(5);
+
+    // ADR-0038: async handlers, run after the events' handlers, in registration order
+    private readonly List<Func<OnAssignmentArgs, CancellationToken, Task>> assignmentHandlers = new();
+    private readonly object handlersLock = new();
     private readonly IRebalancerProvider rebalancerProvider;
+
+    // ADR-0038: cancelled when a stop gives up waiting (StopAsync's timeout, Dispose's 5 s), for the unassignment
+    // handlers still running
+    private readonly CancellationTokenSource stopGaveUp = new();
+    private readonly List<Func<CancellationToken, Task>> unassignmentHandlers = new();
 
     // telemetry (ADR-0022): set by StartAsync; unassignedSince is a Stopwatch timestamp, 0 while assigned
     private string backend;
+
+    // cancelled when a stop begins: tells the provider to stop, and is the assignment handlers' token (ADR-0038)
     private CancellationTokenSource cts;
     private string currentResourceGroup;
 
@@ -25,6 +39,44 @@ public class RebalancerClient : IDisposable
     public RebalancerClient(IRebalancerProvider rebalancerProvider)
     {
         this.rebalancerProvider = rebalancerProvider ?? throw new ArgumentNullException(nameof(rebalancerProvider));
+    }
+
+    /// <summary>
+    ///     The same as <see cref="Dispose" /> without blocking a thread (ADR-0038): a client that was not stopped is
+    ///     stopped with the same 5 second bound, then the provider is disposed. Call <see cref="StopAsync(TimeSpan)" /> first
+    ///     to allow a longer stop.
+    /// </summary>
+    public async ValueTask DisposeAsync()
+    {
+        if (disposed)
+        {
+            return;
+        }
+
+        if (!stopped && cts != null)
+        {
+            cts.Cancel(); // signals provider to stop
+            try
+            {
+                await WaitForStopAsync(DisposeStopTimeout, CancellationToken.None);
+            }
+            catch (Exception)
+            {
+                // a faulted provider must not make DisposeAsync throw, as Dispose
+            }
+        }
+
+        if (rebalancerProvider is IAsyncDisposable asyncDisposable)
+        {
+            await asyncDisposable.DisposeAsync();
+        }
+        else
+        {
+            (rebalancerProvider as IDisposable)?.Dispose();
+        }
+
+        stopped = true;
+        disposed = true;
     }
 
     /// <summary>
@@ -47,7 +99,10 @@ public class RebalancerClient : IDisposable
                 var completionTask = Task.Run(async () => await rebalancerProvider.WaitForCompletionAsync());
                 try
                 {
-                    completionTask.Wait(5000); // waits for completion up to 5 seconds
+                    if (!completionTask.Wait(DisposeStopTimeout))
+                    {
+                        stopGaveUp.Cancel();
+                    }
                 }
                 catch (AggregateException)
                 {
@@ -87,12 +142,55 @@ public class RebalancerClient : IDisposable
     /// </remarks>
     public event EventHandler<OnAbortedArgs> OnAborted;
 
+    /// <summary>
+    ///     Adds an async handler that runs, and is awaited, after the <see cref="OnAssignment" /> handlers (ADR-0038).
+    ///     Its token is cancelled when the client begins to stop, so a start that hangs lets the stop proceed.
+    /// </summary>
+    /// <remarks>
+    ///     The provider waits for the handler on its own thread-pool thread, as it waits for event handlers. An exception
+    ///     is treated as one from an event handler: SQL Server, PostgreSQL and Redis restart the client per
+    ///     <see cref="ClientOptions.AutoRecoveryOnError" />; ZooKeeper terminates it.
+    /// </remarks>
+    public void AddOnAssignmentHandler(Func<OnAssignmentArgs, CancellationToken, Task> handler)
+    {
+        ArgumentNullException.ThrowIfNull(handler);
+        lock (handlersLock)
+        {
+            assignmentHandlers.Add(handler);
+        }
+    }
+
+    /// <summary>
+    ///     Adds an async handler that runs after the <see cref="OnUnassignment" /> handlers (ADR-0038). It is awaited
+    ///     before the node confirms its stop, so the coordinator never reassigns a resource it still processes. Its token is
+    ///     cancelled when a stop gives up waiting (the timeout of <see cref="StopAsync(TimeSpan)" />, or the 5 seconds of
+    ///     <see cref="Dispose" />).
+    /// </summary>
+    public void AddOnUnassignmentHandler(Func<CancellationToken, Task> handler)
+    {
+        ArgumentNullException.ThrowIfNull(handler);
+        lock (handlersLock)
+        {
+            unassignmentHandlers.Add(handler);
+        }
+    }
+
     /// <summary>Starts the node</summary>
     /// <param name="resourceGroup">The id of the resource group</param>
     /// <param name="clientOptions">Recovery and assignment-delay options of this node</param>
-    /// <returns></returns>
+    /// <exception cref="ArgumentNullException"><paramref name="resourceGroup" /> or <paramref name="clientOptions" /> is null.</exception>
+    /// <exception cref="ArgumentException"><paramref name="resourceGroup" /> is empty.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    ///     A delay or the retention of <paramref name="clientOptions" /> is
+    ///     negative.
+    /// </exception>
     public async Task StartAsync(string resourceGroup, ClientOptions clientOptions)
     {
+        // ADR-0038: fail here, not later on a background thread
+        ArgumentException.ThrowIfNullOrEmpty(resourceGroup);
+        ArgumentNullException.ThrowIfNull(clientOptions);
+        ClientOptions.Validate(clientOptions);
+
         cts = new CancellationTokenSource();
         backend = RebalancerTelemetry.BackendOf(rebalancerProvider);
         currentResourceGroup = resourceGroup;
@@ -131,6 +229,30 @@ public class RebalancerClient : IDisposable
         }
 
         await StopAsync(maxStopTime);
+    }
+
+    /// <summary>
+    ///     Waits, without blocking a thread, until the client is assigned (resources or none), or has stopped or aborted,
+    ///     and returns that assignment (ADR-0038; the states of ADR-0007). Replaces the providers' blocking
+    ///     <c>GetAssignedResources(CancellationToken)</c>.
+    /// </summary>
+    /// <exception cref="OperationCanceledException"><paramref name="token" /> was cancelled first.</exception>
+    public async Task<AssignedResources> WaitForAssignmentAsync(CancellationToken token)
+    {
+        while (true)
+        {
+            // the state first: a provider that has not started may not report resources yet (ZooKeeper)
+            if (GetCurrentState() is ClientState.Assigned or ClientState.Aborted or ClientState.Stopped)
+            {
+                var assigned = GetAssignedResources();
+                if (assigned.ClientState is ClientState.Assigned or ClientState.Aborted or ClientState.Stopped)
+                {
+                    return assigned;
+                }
+            }
+
+            await Task.Delay(100, token);
+        }
     }
 
     /// <summary>
@@ -176,23 +298,7 @@ public class RebalancerClient : IDisposable
     ///     block until all handlers have finished executing or the timeout has been reached.
     /// </summary>
     /// <returns></returns>
-    public async Task StopAsync(TimeSpan timeout)
-    {
-        if (!stopped)
-        {
-            if (cts != null)
-            {
-                cts.Cancel(); // signals provider to stop
-                var completionTask = rebalancerProvider.WaitForCompletionAsync();
-                if (await Task.WhenAny(completionTask, Task.Delay(timeout)) == completionTask)
-                {
-                    await completionTask;
-                }
-            }
-
-            stopped = true;
-        }
-    }
+    public Task StopAsync(TimeSpan timeout) => StopAsync(timeout, CancellationToken.None);
 
     /// <summary>
     ///     Shuts down the client context, including invoking the <see cref="OnUnassignment" /> event handlers. It will
@@ -207,14 +313,25 @@ public class RebalancerClient : IDisposable
             if (cts != null)
             {
                 cts.Cancel(); // signals provider to stop
-                var completionTask = rebalancerProvider.WaitForCompletionAsync();
-                if (await Task.WhenAny(completionTask, Task.Delay(timeout, token)) == completionTask)
-                {
-                    await completionTask;
-                }
+                await WaitForStopAsync(timeout, token);
             }
 
             stopped = true;
+        }
+    }
+
+    // waits for the provider to complete, until the timeout or the token; then cancels the token of the unassignment
+    // handlers still running (ADR-0038). A provider fault propagates if the provider completed in time.
+    private async Task WaitForStopAsync(TimeSpan timeout, CancellationToken token)
+    {
+        var completionTask = rebalancerProvider.WaitForCompletionAsync();
+        if (await Task.WhenAny(completionTask, Task.Delay(timeout, token)) == completionTask)
+        {
+            await completionTask;
+        }
+        else
+        {
+            stopGaveUp.Cancel();
         }
     }
 
@@ -223,6 +340,12 @@ public class RebalancerClient : IDisposable
         RebalancerTelemetry.RecordUnassignment(backend, currentResourceGroup);
         Interlocked.CompareExchange(ref unassignedSince, Stopwatch.GetTimestamp(), 0);
         RaiseOnUnassignment(EventArgs.Empty);
+
+        // ADR-0038: awaited here, on the provider's thread, so the node confirms its stop only after they finish
+        foreach (var handler in Snapshot(unassignmentHandlers))
+        {
+            RunToCompletion(() => handler(stopGaveUp.Token), stopGaveUp.Token);
+        }
     }
 
     protected virtual void RaiseOnUnassignment(EventArgs e) => OnUnassignment?.Invoke(this, e);
@@ -244,8 +367,37 @@ public class RebalancerClient : IDisposable
             );
         }
 
-        RaiseOnAssignments(new OnAssignmentArgs(resources));
+        var args = new OnAssignmentArgs(resources);
+        RaiseOnAssignments(args);
+
+        // ADR-0038: awaited on the provider's thread, as the event handlers are
+        var token = cts.Token;
+        foreach (var handler in Snapshot(assignmentHandlers))
+        {
+            RunToCompletion(() => handler(args, token), token);
+        }
     }
 
     protected virtual void RaiseOnAssignments(OnAssignmentArgs e) => OnAssignment?.Invoke(this, e);
+
+    // waits for an async handler on the provider's thread; a handler that gave up because its own token was cancelled
+    // did what the token asked, so that is not an error (any other exception propagates as an event handler's would)
+    private static void RunToCompletion(Func<Task> handler, CancellationToken token)
+    {
+        try
+        {
+            handler().GetAwaiter().GetResult();
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+        }
+    }
+
+    private List<T> Snapshot<T>(List<T> handlers)
+    {
+        lock (handlersLock)
+        {
+            return handlers.ToList();
+        }
+    }
 }

@@ -68,6 +68,7 @@ internal static class SqlServerFollowerFakes
         public static readonly List<string> Resources = ["r1",];
         private readonly List<TimeSpan> keepAlives = [];
         private readonly Stopwatch since = new();
+        private readonly List<(TimeSpan At, ClientStatus Status)> statusWrites = [];
         private readonly object sync = new();
         private int creates;
         private ClientStatus status = ClientStatus.Waiting;
@@ -85,6 +86,18 @@ internal static class SqlServerFollowerFakes
                 lock (sync)
                 {
                     return keepAlives.ToList();
+                }
+            }
+        }
+
+        /// <summary>Each status the node recorded, with its time from the first keep-alive.</summary>
+        public IReadOnlyList<(TimeSpan At, ClientStatus Status)> StatusWrites
+        {
+            get
+            {
+                lock (sync)
+                {
+                    return statusWrites.ToList();
                 }
             }
         }
@@ -131,6 +144,7 @@ internal static class SqlServerFollowerFakes
             lock (sync)
             {
                 status = clientStatus;
+                statusWrites.Add((since.Elapsed, clientStatus));
             }
 
             return Task.CompletedTask;

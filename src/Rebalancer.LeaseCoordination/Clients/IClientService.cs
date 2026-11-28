@@ -19,14 +19,25 @@ public interface IClientService
     ///     The Waiting and Active clients of the group, each with the store's current time in
     ///     <see
     ///         cref="Client.TimeNow" />
-    ///     .
+    ///     , read after every write that completed before the call.
     /// </summary>
+    /// <remarks>
+    ///     PRB-0012: the coordinator's stop barrier compares this time with <see cref="Client.LastKeepAlive" />. An
+    ///     implementation that leaves <see cref="Client.TimeNow" /> unset cannot show the barrier that a follower is still
+    ///     starting its handlers; the coordinator logs a warning.
+    /// </remarks>
     Task<List<Client>> GetActiveClientsAsync(string resourceGroup);
 
     /// <summary>
     ///     Stamps the client's keep-alive with the store's clock and returns its record, including its granted resources
     ///     and the fencing token of that grant.
     /// </summary>
+    /// <remarks>
+    ///     PRB-0012: the stamp and the read must be one atomic operation, with the stamp taken no later than the read (as
+    ///     the built-in services' single <c>UPDATE … OUTPUT</c> / <c>RETURNING</c> or script does). The stop barrier counts a
+    ///     Waiting client as stopped only after a keep-alive stamped after the stop was recorded; a stamp written separately
+    ///     from the read would let the barrier pass while the follower still acts on an earlier grant.
+    /// </remarks>
     /// <exception cref="ClientNotFoundException">
     ///     The record does not exist (e.g. it expired, ADR-0014); the coordinator or
     ///     follower registers the client again with <see cref="CreateClientAsync" />.

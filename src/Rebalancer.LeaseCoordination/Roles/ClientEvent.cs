@@ -10,5 +10,9 @@ internal class ClientEvent
     public TimeSpan KeepAliveExpiryPeriod { get; set; }
     public TimeSpan ClientRecordRetention { get; set; }
     public TimeSpan OnAssignmentDelay { get; set; }
+
+    /// <summary>Time between two ticks of a node of the group (heartbeat / 2.5); zero when unknown (PRB-0011).</summary>
+    public TimeSpan TickInterval { get; set; }
+
     public CoordinatorToken CoordinatorToken { get; set; }
 }

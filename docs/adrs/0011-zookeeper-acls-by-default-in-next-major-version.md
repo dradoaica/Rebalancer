@@ -33,10 +33,10 @@ ZooKeeper's `CREATOR_ALL_ACL` needs an authenticated session. "Secure by default
 ## Considered Options
 
 * **A. Deprecate in 2.x, require in 3.0.**
-  * In a 2.x minor, mark the constructors and DI overload without credentials `[Obsolete]`, with a message pointing to
-    the ACL overloads.
-  * In 3.0, remove them; the remaining entry points require either credentials or an explicit
-    `ZooDefs.Ids.OPEN_ACL_UNSAFE` ACL (the opt-out).
+    * In a 2.x minor, mark the constructors and DI overload without credentials `[Obsolete]`, with a message pointing to
+      the ACL overloads.
+    * In 3.0, remove them; the remaining entry points require either credentials or an explicit
+      `ZooDefs.Ids.OPEN_ACL_UNSAFE` ACL (the opt-out).
 * **B. Keep ACLs opt-in** (ADR 0006 as is) and rely on ADR 0010's warning.
 * **C. Default to an IP-based ACL** (`ip:` scheme) built from the node's address. This breaks behind NAT and in
   containers, and gives no protection on shared networks.

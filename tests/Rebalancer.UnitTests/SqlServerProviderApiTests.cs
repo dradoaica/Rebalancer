@@ -9,6 +9,8 @@ namespace Rebalancer.UnitTests;
 ///     <see cref="SqlServerProvider.GetAssignedResources(CancellationToken)" /> overload, which is not on the interface
 ///     (ADR-0007). Redis and PostgreSQL expose the same members through the shared lease-coordination implementation.
 /// </summary>
+// RBR0038 (ADR-0038): the waiting overload is obsolete in 6.1 and keeps its coverage until 7.0 removes it
+#pragma warning disable RBR0038
 public sealed class SqlServerProviderApiTests
 {
     private static readonly TimeSpan Expiry = TimeSpan.FromSeconds(3);
@@ -69,3 +71,4 @@ public sealed class SqlServerProviderApiTests
         await client.StopAsync(TimeSpan.FromSeconds(5));
     }
 }
+#pragma warning restore RBR0038

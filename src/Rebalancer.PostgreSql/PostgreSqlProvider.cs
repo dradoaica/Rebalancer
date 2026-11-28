@@ -7,6 +7,7 @@ using Rebalancer.LeaseCoordination.Resources;
 using Rebalancer.PostgreSql.Clients;
 using Rebalancer.PostgreSql.Leases;
 using Rebalancer.PostgreSql.Resources;
+using System;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -52,11 +53,16 @@ public class PostgreSqlProvider : IRebalancerProvider
 
     /// <summary>
     ///     Returns at once (ADR 0007): while assignment is pending the state is PendingAssignment and no resources are
-    ///     returned. To wait for an assignment use <see cref="GetAssignedResources(CancellationToken)" />.
+    ///     returned. To wait for an assignment use <see cref="RebalancerClient.WaitForAssignmentAsync" />.
     /// </summary>
     public AssignedResources GetAssignedResources() => provider.GetAssignedResources();
 
     public ClientState GetState() => provider.GetState();
 
+    /// <summary>Blocks the calling thread until the client is assigned, stopped or aborted, or the token is cancelled.</summary>
+    [Obsolete(
+        "Blocks a thread; use RebalancerClient.WaitForAssignmentAsync (ADR-0038). Removed in 7.0.",
+        DiagnosticId = "RBR0038"
+    )]
     public AssignedResources GetAssignedResources(CancellationToken token) => provider.GetAssignedResources(token);
 }

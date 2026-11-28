@@ -100,3 +100,7 @@ this repository).
 5. **5.1.0** — fixes from the 5.0 review (CR-0014).
 6. **5.2.0** — Redis grants one record at a time (ADR-0036), CI gates (ADR-0035), deprecations for 6.0 (ADR-0034).
 7. **6.0.0** — Redis writes as server-side scripts (ADR-0037), the deprecated types internal (ADR-0034).
+8. **6.1.0** (planned, CR-0017, Approved) — PRB-0010 and PRB-0011 fixed; async client API (ADR-0038); hosted client
+   (ADR-0039); SQL Server client records clustered by group (ADR-0043, superseding ADR-0040); publishing from GitHub
+   releases (ADR-0041); the
+   ZooKeeper client library kept with revisit triggers (ADR-0042, TM-0001 revision 4).

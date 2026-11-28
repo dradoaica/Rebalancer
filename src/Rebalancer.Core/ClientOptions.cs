@@ -36,6 +36,21 @@ public class ClientOptions
     /// </summary>
     public TimeSpan? ClientRecordRetention { get; set; }
 
+    // ADR-0038: Task.Delay treats -1 ms as infinite, so a negative delay would hang or fail far from its cause
+    internal static void Validate(ClientOptions clientOptions)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(clientOptions.RestartDelay, TimeSpan.Zero, nameof(RestartDelay));
+        ArgumentOutOfRangeException.ThrowIfLessThan(
+            clientOptions.OnAssignmentDelay,
+            TimeSpan.Zero,
+            nameof(OnAssignmentDelay)
+        );
+        if (clientOptions.ClientRecordRetention is { } retention)
+        {
+            ArgumentOutOfRangeException.ThrowIfLessThan(retention, TimeSpan.Zero, nameof(ClientRecordRetention));
+        }
+    }
+
     /// <summary>The effective retention: <see cref="ClientRecordRetention" />, or 10 keep-alive expiry periods.</summary>
     public static TimeSpan GetClientRecordRetention(ClientOptions clientOptions, TimeSpan keepAliveExpiryPeriod) =>
         clientOptions?.ClientRecordRetention ?? TimeSpan.FromTicks(keepAliveExpiryPeriod.Ticks * 10);

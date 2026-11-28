@@ -49,14 +49,14 @@ matters most, because its data holds the assignment table.
 - **Out of scope:** ZooKeeper server hardening (TLS, SASL/Kerberos, quorum authentication, OS hardening); the resources
   themselves (e.g., RabbitMQ queues); the SQL Server and Redis backends (no threat model yet).
 - **Assumptions:**
-  - All nodes of one resource group run the same Rebalancer version and use the same credentials.
-  - The application hosting a node is trusted: it holds the credentials and runs the resource handlers.
-  - The digest scheme is used as documented ("user:password"). Its credentials travel in clear text unless the
-    client-to-server connection is encrypted.
+    - All nodes of one resource group run the same Rebalancer version and use the same credentials.
+    - The application hosting a node is trusted: it holds the credentials and runs the resource handlers.
+    - The digest scheme is used as documented ("user:password"). Its credentials travel in clear text unless the
+      client-to-server connection is encrypted.
 - **Trust boundaries:**
-  1. Application process ↔ ZooKeeper ensemble (network).
-  2. Rebalancer nodes ↔ other ZooKeeper clients that share the ensemble (operators, tools, other applications).
-  3. Operator provisioning (creating the group and resource znodes) ↔ runtime nodes.
+    1. Application process ↔ ZooKeeper ensemble (network).
+    2. Rebalancer nodes ↔ other ZooKeeper clients that share the ensemble (operators, tools, other applications).
+    3. Operator provisioning (creating the group and resource znodes) ↔ runtime nodes.
 
 ## Asset and data classification
 
@@ -182,18 +182,18 @@ matters most, because its data holds the assignment table.
 ## Residual risk and acceptance
 
 - Residual risks after mitigations:
-  - **Telemetry exports group names** (revision 3): accepted as Low; filter in the collector if needed.
-  - ~~**ACLs stay opt-in.**~~ Resolved in 3.0 (ADR-0011): an open ACL must be passed explicitly. Deployments that do so
-    keep every High risk above, by their own choice.
-  - **A caller-supplied `IZooKeeperService` is not checked** (T4, ADR-0012).
-  - **The library does not secure or check the operator-created `resources` znode,** which holds the assignment
-    table. A deployment can enable ACLs and still have world-writable assignments.
-  - **No per-node identity or audit trail** within a resource group.
-  - **The client library has no maintainer** (D3, revision 4): accepted as Medium by the service owner; the controls
-    detect a problem, they do not fix the library.
+    - **Telemetry exports group names** (revision 3): accepted as Low; filter in the collector if needed.
+    - ~~**ACLs stay opt-in.**~~ Resolved in 3.0 (ADR-0011): an open ACL must be passed explicitly. Deployments that do so
+      keep every High risk above, by their own choice.
+    - **A caller-supplied `IZooKeeperService` is not checked** (T4, ADR-0012).
+    - **The library does not secure or check the operator-created `resources` znode,** which holds the assignment
+      table. A deployment can enable ACLs and still have world-writable assignments.
+    - **No per-node identity or audit trail** within a resource group.
+    - **The client library has no maintainer** (D3, revision 4): accepted as Medium by the service owner; the controls
+      detect a problem, they do not fix the library.
 - Follow-ups of revision 1, both decided and implemented:
-  1. Warn when `{group}/resources` or the group node is open although credentials are configured: ADR-0010 (2.1.0).
-  2. Credentials or an explicit ACL by default: ADR-0011 (deprecation 2.2.0, removal 3.0.0).
+    1. Warn when `{group}/resources` or the group node is open although credentials are configured: ADR-0010 (2.1.0).
+    2. Credentials or an explicit ACL by default: ADR-0011 (deprecation 2.2.0, removal 3.0.0).
 - Decision: revision 1 accepted by dradoaica (maintainer, service owner and security / architecture reviewer) on
   2026-10-18. Revision 2 accepted by dradoaica (in session 2026-10-19; also recorded in
   commit `e868155` of 2026-10-18). Revision 4 accepted by dradoaica (in session 2026-11-28).

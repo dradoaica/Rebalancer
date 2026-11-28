@@ -52,12 +52,12 @@ This record decides the key layout for leases and resource lists.
 * **B. Keep the shared keys;** document separate Redis databases or instances per trust domain for isolation. No code
   change; the cost and isolation risks stay.
 * **C. Deprecate in 3.x, switch in 4.0 with an automatic one-time migration.**
-  * 3.x: document per-group provisioning, and log a warning when a group is still provisioned in the shared keys.
-  * 4.0: leases in `RBR:Lease:{group}` and resources in `RBR:Resources:{group}` (group escaped as in ADR-0015).
-  * When a 4.0 node starts and its group's per-group lease does not exist, it moves the group's lease field and
-    resource entries out of the shared keys in one guarded transaction. The transaction fails if any of them changed
-    meanwhile, so at most one node moves them.
-  * Redis groups upgrade all nodes at once, as already required since 2.1.
+    * 3.x: document per-group provisioning, and log a warning when a group is still provisioned in the shared keys.
+    * 4.0: leases in `RBR:Lease:{group}` and resources in `RBR:Resources:{group}` (group escaped as in ADR-0015).
+    * When a 4.0 node starts and its group's per-group lease does not exist, it moves the group's lease field and
+      resource entries out of the shared keys in one guarded transaction. The transaction fails if any of them changed
+      meanwhile, so at most one node moves them.
+    * Redis groups upgrade all nodes at once, as already required since 2.1.
 
 ## Decision Outcome
 

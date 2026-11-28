@@ -122,12 +122,12 @@ fixed in the same change (the column is selected; the pre-check stays for custom
   rebalances when a live client waits under `StopActivity`; the local store no longer reports the old assignment. A
   custom `IClientService` keeps the earlier behavior (documented in the release notes and the architecture overview).
 - **Preventive action verification:**
-  - **Done:** regression tests `*CoordinatorLeaseTests.AClientWaitingUnderStopActivity_IsAssignedAgain` (unit),
-    `*ClientRecordTests.CoordinatorWritesNeedTheLease_AndAResetKeepsTheFencingToken` and
-    `*PausedNodeTests.FollowerRecoversFromAStoreError_IsAssignedAgain` (real SQL Server and Redis; the latter fails
-    without the fix); `docs/tlaplus/LeaderGlobalBarrier/MCRecoveredFollower.cfg` holds on the code as implemented.
-  - **Done:** ADR-0014 note.
-  - **Governance change:** N/A. A code defect found by model checking; no rule, skill or persona gap.
+    - **Done:** regression tests `*CoordinatorLeaseTests.AClientWaitingUnderStopActivity_IsAssignedAgain` (unit),
+      `*ClientRecordTests.CoordinatorWritesNeedTheLease_AndAResetKeepsTheFencingToken` and
+      `*PausedNodeTests.FollowerRecoversFromAStoreError_IsAssignedAgain` (real SQL Server and Redis; the latter fails
+      without the fix); `docs/tlaplus/LeaderGlobalBarrier/MCRecoveredFollower.cfg` holds on the code as implemented.
+    - **Done:** ADR-0014 note.
+    - **Governance change:** N/A. A code defect found by model checking; no rule, skill or persona gap.
 
 ## Sources
 

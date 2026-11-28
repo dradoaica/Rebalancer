@@ -84,8 +84,7 @@ as optional and made required once three runs in a row pass.
   quietly.
 * Good, because `[skip ci]` keeps working as today for documentation commits and cannot block a release.
 * Good, because a pull request that breaks the ZooKeeper backend's basics fails in CI.
-* Bad, because releasing needs a GitHub release by a person, and the release run takes as long as the test workflow
-  (about 19 minutes for the integration suites on the last local run, plus the ZooKeeper job).
+* Bad, because releasing needs a GitHub release by a person, and the release run takes as long as the test workflow (about 19 minutes for the integration suites on the last local run, plus the ZooKeeper job).
 * Bad, because the randomised, disconnection and network-fault ZooKeeper suites stay manual (change records keep
   recording them).
 

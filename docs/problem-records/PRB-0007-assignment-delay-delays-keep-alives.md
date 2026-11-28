@@ -23,14 +23,14 @@ RabbitMQ's 60 s keep-alive, where rebalancing "may be triggered after only 20 se
 ## Symptoms & impact
 
 - **Symptoms:**
-  - Keep-alives are sent at most once per `OnAssignmentDelay` (plus the tick), instead of every heartbeat interval.
-  - With a delay longer than the keep-alive expiry, the nodes never settle on an assignment: the coordinator keeps
-    dropping followers whose last keep-alive is older than the expiry.
-  - `OnAssignment` follows a grant by anywhere between 0 and the delay, not by at least the delay, because the
-    delay is spent before the node reads its grant.
-  - By reading the code (not tested): stop requests and the coordinator's own ticks are delayed in the same way, so
-    a rebalance takes longer, and a follower resuming from a pause (ADR-0019) can run its old resources for up to one
-    more delay before its first tick.
+    - Keep-alives are sent at most once per `OnAssignmentDelay` (plus the tick), instead of every heartbeat interval.
+    - With a delay longer than the keep-alive expiry, the nodes never settle on an assignment: the coordinator keeps
+      dropping followers whose last keep-alive is older than the expiry.
+    - `OnAssignment` follows a grant by anywhere between 0 and the delay, not by at least the delay, because the
+      delay is spent before the node reads its grant.
+    - By reading the code (not tested): stop requests and the coordinator's own ticks are delayed in the same way, so
+      a rebalance takes longer, and a follower resuming from a pause (ADR-0019) can run its old resources for up to one
+      more delay before its first tick.
 - **Impact:** a group of SQL Server or Redis nodes configured as the documentation suggests for RabbitMQ processes
   nothing, or keeps rebalancing. Hosts that leave `OnAssignmentDelay` at zero (the default, and the repository's
   example) are unaffected. ZooKeeper is unaffected.
@@ -56,13 +56,13 @@ RabbitMQ's 60 s keep-alive, where rebalancing "may be triggered after only 20 se
 - `src/Rebalancer.ZooKeeper/ResourceBarrier/Follower.cs`, `ProcessStatusChangeAsync` (and the other three ZooKeeper
   roles): the delay runs once, after the stop actions and the read of the assignment, before the start actions.
 - Regression tests, run 2026-10-24 against `main` (`791919b`), all failing:
-  - `tests/Rebalancer.UnitTests/AssignmentDelayTests.cs` (SQL Server follower, no Docker; keep-alive expiry 3 s,
-    heartbeat 1 s, delay 4 s): `KeepAlives_AreNotDelayed_ByTheAssignmentDelay` (keep-alives 4.0 s apart);
-    `OnAssignment_IsRaisedNoEarlierThanTheDelayAfterTheGrant` (`OnAssignment` 3.0 s after the grant).
-  - `Sql/SqlServerAssignmentDelayTests`, `Redis/RedisAssignmentDelayTests`
-    (`AssignmentDelayScenarios.ADelayLongerThanTheKeepAliveExpiry_StillConvergesAndStaysStable`: two nodes, two
-    resources, lease expiry 5 s, heartbeat 1 s, delay 10 s, checked with `ProcessingMonitor`): "the nodes never
-    converged within 90 s", on both backends.
+    - `tests/Rebalancer.UnitTests/AssignmentDelayTests.cs` (SQL Server follower, no Docker; keep-alive expiry 3 s,
+      heartbeat 1 s, delay 4 s): `KeepAlives_AreNotDelayed_ByTheAssignmentDelay` (keep-alives 4.0 s apart);
+      `OnAssignment_IsRaisedNoEarlierThanTheDelayAfterTheGrant` (`OnAssignment` 3.0 s after the grant).
+    - `Sql/SqlServerAssignmentDelayTests`, `Redis/RedisAssignmentDelayTests`
+      (`AssignmentDelayScenarios.ADelayLongerThanTheKeepAliveExpiry_StillConvergesAndStaysStable`: two nodes, two
+      resources, lease expiry 5 s, heartbeat 1 s, delay 10 s, checked with `ProcessingMonitor`): "the nodes never
+      converged within 90 s", on both backends.
 - Control runs of the same scenario (2026-10-24): with no delay, SQL Server converges and stays stable (43 s); with a
   3 s delay, both SQL Server and Redis converge and stay stable for 30 s.
 - The keep-alive test passes with no delay configured, so it measures the delay and not the fake's own cadence.
@@ -157,13 +157,13 @@ failover, or delay its own start logic inside its `OnAssignment` handler.
   assignment, between the node seeing it and its start actions (`Roles/PendingStart.cs`); keep-alives and stop
   requests are no longer delayed, and a group with a delay longer than its keep-alive expiry converges.
 - **Preventive action verification:**
-  - **Done:** regression tests `AssignmentDelayTests` (unit) and `*AssignmentDelayTests` (real SQL Server and Redis),
-    which failed on `791919b` and pass with the fix.
-  - **Done:** TLA+ model of the delay; `MCAssignmentDelay.cfg`, `MCAssignmentDelayLongPauses.cfg` and
-    `MCAssignmentDelayLiveness.cfg` hold, the existing configs keep their state counts, and a mutation check fails as
-    expected (`docs/tlaplus/README.md`).
-  - **Done:** `ClientOptions.OnAssignmentDelay` XML documentation and the 4.3.2 release notes.
-  - **Governance change:** N/A. A code defect with a test gap, not a gap in rules, skills or personas.
+    - **Done:** regression tests `AssignmentDelayTests` (unit) and `*AssignmentDelayTests` (real SQL Server and Redis),
+      which failed on `791919b` and pass with the fix.
+    - **Done:** TLA+ model of the delay; `MCAssignmentDelay.cfg`, `MCAssignmentDelayLongPauses.cfg` and
+      `MCAssignmentDelayLiveness.cfg` hold, the existing configs keep their state counts, and a mutation check fails as
+      expected (`docs/tlaplus/README.md`).
+    - **Done:** `ClientOptions.OnAssignmentDelay` XML documentation and the 4.3.2 release notes.
+    - **Governance change:** N/A. A code defect with a test gap, not a gap in rules, skills or personas.
 
 ## Sources
 

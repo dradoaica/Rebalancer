@@ -37,19 +37,19 @@ own change record, as the maintainer decided (2026-11-02).
 - **ADR-0036 (Tier 1, accepted):** `src/Rebalancer.Redis/Clients/ClientService.cs`: `ModifyClientsAsync` writes each
   record in its own compare-and-set, conditioned on that record and the lease, in the order given; the first failure
   stops the loop and leaves the records written before it. SQL Server and PostgreSQL unchanged.
-  - **Found while confirming, and kept as a requirement:** safety needs the coordinator's own record written first.
-    TLC on the changed model with grants reaching any subset violated `NoDoubleAccess` (`MCSafety.cfg`, 12 states): a
-    coordinator that steps down after writing a follower's grant but not its own keeps its earlier grant in its own
-    record (a step-down records only `Waiting`), runs it again as a follower, and overlaps with the follower. The code
-    already adds the coordinator's own request first (`Coordinator.cs`); with that order modelled, every configuration
-    holds. The order is now commented as required and pinned by
-    `CoordinatorDemotionTests.AGrant_WritesTheCoordinatorsOwnRecordFirst`. ADR-0036's safety argument (property 3)
-    did not name this condition; a dated note on ADR-0036 records it (Preconditions).
-  - TLA+: `docs/tlaplus/LeaderGlobalBarrier`: `GrantedRecordsOn`; a failed grant writes any subset of the fenced
-    records that contains the coordinator's own record; a failure with every check passed counts against
-    `MaxFailures`. Results in `docs/tlaplus/README.md`.
-  - Test: `RedisClientRecordTests.AGrantThatFailsOnOneRecord_KeepsTheRecordsWrittenBeforeIt` on Redis 7.0 and Valkey (failed before the change on both). ADR-0036 asks for a unit test; the unit-test project has no Redis fake or
-    mocking library, and adding one is a dependency change, so it runs against the real servers.
+    - **Found while confirming, and kept as a requirement:** safety needs the coordinator's own record written first.
+      TLC on the changed model with grants reaching any subset violated `NoDoubleAccess` (`MCSafety.cfg`, 12 states): a
+      coordinator that steps down after writing a follower's grant but not its own keeps its earlier grant in its own
+      record (a step-down records only `Waiting`), runs it again as a follower, and overlaps with the follower. The code
+      already adds the coordinator's own request first (`Coordinator.cs`); with that order modelled, every configuration
+      holds. The order is now commented as required and pinned by
+      `CoordinatorDemotionTests.AGrant_WritesTheCoordinatorsOwnRecordFirst`. ADR-0036's safety argument (property 3)
+      did not name this condition; a dated note on ADR-0036 records it (Preconditions).
+    - TLA+: `docs/tlaplus/LeaderGlobalBarrier`: `GrantedRecordsOn`; a failed grant writes any subset of the fenced
+      records that contains the coordinator's own record; a failure with every check passed counts against
+      `MaxFailures`. Results in `docs/tlaplus/README.md`.
+    - Test: `RedisClientRecordTests.AGrantThatFailsOnOneRecord_KeepsTheRecordsWrittenBeforeIt` on Redis 7.0 and Valkey (failed before the change on both). ADR-0036 asks for a unit test; the unit-test project has no Redis fake or
+      mocking library, and adding one is a dependency change, so it runs against the real servers.
 - **ADR-0035 (Tier 1, accepted):** `.github/workflows/release.yml` runs `dotnet test tests/Rebalancer.UnitTests` and
   the dependency scan before `Pack`; new `.github/workflows/tests.yml` (pull requests and pushes to `main`): build,
   unit tests, scan, integration tests without ZooKeeper (`-- xUnit.MaxParallelThreads=3`). New
@@ -156,16 +156,16 @@ Release notes `docs/release-notes/5.2.0.md`.
   `Rebalancer.SqlServer`, `Rebalancer.PostgreSql`, `Rebalancer.Redis`, `Rebalancer.ZooKeeper`,
   `Rebalancer.Extensions.DependencyInjection`, `Rebalancer.Extensions.Diagnostics.HealthChecks`.
 - **Deviations:**
-  - The second validation check (the "Tests" workflow succeeds on the same push) is not recorded: the first run (https://github.com/dradoaica/Rebalancer/actions/runs/41505353334) passed "Build", "Unit Tests" and
-    "Dependency Scan" and was still in "Integration Tests (without ZooKeeper)" when this was written; dradoaica
-    decided not to wait for it, the same suites having passed locally (113/113, Preconditions). The open
-    precondition on the runner's memory for `MaxParallelThreads=3` is therefore still unconfirmed.
-  - ADR-0036 shipped as a partial fix of PRB-0009 (accepted deviation, Preconditions).
+    - The second validation check (the "Tests" workflow succeeds on the same push) is not recorded: the first run (https://github.com/dradoaica/Rebalancer/actions/runs/41505353334) passed "Build", "Unit Tests" and
+      "Dependency Scan" and was still in "Integration Tests (without ZooKeeper)" when this was written; dradoaica
+      decided not to wait for it, the same suites having passed locally (113/113, Preconditions). The open
+      precondition on the runner's memory for `MaxParallelThreads=3` is therefore still unconfirmed.
+    - ADR-0036 shipped as a partial fix of PRB-0009 (accepted deviation, Preconditions).
 - **Follow-ups:**
-  - Record the outcome of the first "Tests" run, and adjust `MaxParallelThreads` in `tests.yml` if the runner ran
-    out of memory (ADR-0035).
-  - PRB-0009's full fix: ADR-0037 (Accepted), with a TM-0003 revision first, in 6.0.0.
-  - 6.0.0 (CR-0016): ADR-0034's 6.0 step (the eight types internal) and a migration guide entry.
+    - Record the outcome of the first "Tests" run, and adjust `MaxParallelThreads` in `tests.yml` if the runner ran
+      out of memory (ADR-0035).
+    - PRB-0009's full fix: ADR-0037 (Accepted), with a TM-0003 revision first, in 6.0.0.
+    - 6.0.0 (CR-0016): ADR-0034's 6.0 step (the eight types internal) and a migration guide entry.
 - **Follow-up done (appended 2026-11-02):** the first "Tests" run on the release push succeeded, 18:57:02–19:25:18 UTC (https://github.com/dradoaica/Rebalancer/actions/runs/41505353334): every step, and the integration tests without
   ZooKeeper 113/113 in 26.4 min with `MaxParallelThreads=3`. The hosted runner's memory suffices for that
   parallelism (ADR-0035's open point); `tests.yml` stays as it is.

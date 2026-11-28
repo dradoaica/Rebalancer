@@ -89,12 +89,12 @@ under "What hosts see". The maintainer chose 4.3.2 (2026-10-24).
   `redis:7.0`, the README's 3-node ZooKeeper ensemble); one resource `r1`, lease expiry 5 s, ZooKeeper session timeout
   10 s. Each scenario ran 4.3.2 → 4.3.1 → 4.3.2 on one group, the first 4.3.2 node ending with a clean stop or killed (`SIGKILL`) while holding `r1`; times are from each node's start to its assignment of `r1`. No warnings, errors or
   aborts were logged. The harness was a throwaway console app outside the repository.
-  - **SQL Server:** clean stop: 4.3.1 after 6.3 s, 4.3.2 again after 6.3 s. Killed: 4.3.1 after 10.3 s (after the
-    lease expired), 4.3.2 after 6.3 s.
-  - **Redis:** clean stop: 4.3.1 after 6.2 s, 4.3.2 after 6.2 s. Killed: 4.3.1 after 10.2 s, 4.3.2 after 6.2 s.
-  - **ZooKeeper, resource barrier:** clean stop: 4.3.1 after 2.1 s, 4.3.2 after 1.7 s. Killed: 4.3.1 after 12.8 s (after the session expired), 4.3.2 after 1.0 s.
-  - **ZooKeeper, global barrier:** clean stop: 4.3.1 after 1.8 s, 4.3.2 after 0.4 s. Killed: 4.3.1 after 11.3 s,
-    4.3.2 after 2.2 s.
+    - **SQL Server:** clean stop: 4.3.1 after 6.3 s, 4.3.2 again after 6.3 s. Killed: 4.3.1 after 10.3 s (after the
+      lease expired), 4.3.2 after 6.3 s.
+    - **Redis:** clean stop: 4.3.1 after 6.2 s, 4.3.2 after 6.2 s. Killed: 4.3.1 after 10.2 s, 4.3.2 after 6.2 s.
+    - **ZooKeeper, resource barrier:** clean stop: 4.3.1 after 2.1 s, 4.3.2 after 1.7 s. Killed: 4.3.1 after 12.8 s (after the session expired), 4.3.2 after 1.0 s.
+    - **ZooKeeper, global barrier:** clean stop: 4.3.1 after 1.8 s, 4.3.2 after 0.4 s. Killed: 4.3.1 after 11.3 s,
+      4.3.2 after 2.2 s.
 
   After a clean stop, the 4.3.2 nodes reported `Stopped`, the 4.3.1 nodes `PendingAssignment` (SQL Server, Redis) or
   `NotStarted` (ZooKeeper), as the release notes describe. Result: the rollback plan works as written; no data needs
@@ -135,9 +135,9 @@ Release notes `docs/release-notes/4.3.2.md` ("What hosts see" under each fix).
   "Push to GitHub Packages" (20:52:18 UTC) (https://github.com/dradoaica/Rebalancer/actions/runs/40131669525).
   Published package versions were not listed from the agent session.
 - **Deviations:**
-  - The TLC run was first waived by dradoaica, then done before the merge (see Preconditions); no deviation remains.
-  - dradoaica cleaned up and formatted the branch before the release commit; after that, the solution build and the
-    unit tests (78/78) and `ProcessingMonitorTests` (5/5) were re-run, the integration suites were not.
+    - The TLC run was first waived by dradoaica, then done before the merge (see Preconditions); no deviation remains.
+    - dradoaica cleaned up and formatted the branch before the release commit; after that, the solution build and the
+      unit tests (78/78) and `ProcessingMonitorTests` (5/5) were re-run, the integration suites were not.
 - **Follow-ups:** closure review of PRB-0006 and PRB-0007; US-0024 to Done once its "Tests / checks agreed with a
   team" item is confirmed. **Done 2026-10-24:** both records closed and the story Done, confirmed by dradoaica.
 

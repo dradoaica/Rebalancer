@@ -5,6 +5,7 @@ using Rebalancer.LeaseCoordination.Resources;
 using Rebalancer.LeaseCoordination.Store;
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -13,9 +14,15 @@ namespace Rebalancer.LeaseCoordination.Roles;
 
 internal class Coordinator
 {
+    // PRB-0011: the longest wait between two checks of the stop barrier (the fixed wait before 6.1), and how often stop
+    // is requested again from the clients that have not confirmed it (every 12 checks of 5 s before 6.1)
+    private static readonly TimeSpan MaxBarrierPollInterval = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan StopRequestRepeatInterval = TimeSpan.FromMinutes(1);
+
     // the rebalancer.backend tag of the telemetry (ADR-0022), e.g. "sqlserver" or "redis" (ADR-0029)
     private readonly string backend;
     private readonly IClientService clientService;
+    private readonly LocalActivity localActivity;
     private readonly IRebalancerLogger logger;
     private readonly IResourceService resourceService;
 
@@ -43,6 +50,7 @@ internal class Coordinator
         this.resourceService = resourceService;
         this.clientService = clientService;
         this.store = store;
+        localActivity = new LocalActivity(store);
         knownResources = new List<string>();
         knownClientIds = new List<Guid>();
     }
@@ -59,7 +67,9 @@ internal class Coordinator
         CancellationToken token
     )
     {
-        var (self, reRegistered) = await KeepAliveOrReRegisterAsync(
+        var (self, reRegistered) = await localActivity.KeepAliveOrReRegisterAsync(
+            clientService,
+            logger,
             coordinatorClientId,
             clientEvent.ResourceGroup,
             onChangeActions
@@ -124,59 +134,13 @@ internal class Coordinator
                 onChangeActions,
                 token
             );
+            return;
         }
-        else if (!knownResources.OrderBy(x => x).SequenceEqual(resourcesNow.OrderBy(x => x)))
+
+        var change = ChangeSinceLastRebalance(clientEvent, resourcesNow, clientIds, clientsNow);
+        if (change != null)
         {
-            logger.Debug(
-                coordinatorClientId.ToString(),
-                $"Resource change: Old: {string.Join(",", knownResources.OrderBy(x => x))} New: {string.Join(",", resourcesNow.OrderBy(x => x))}"
-            );
-            await TriggerRebalancingAsync(
-                coordinatorClientId,
-                clientEvent,
-                clientsNow,
-                resourcesNow,
-                onChangeActions,
-                token
-            );
-        }
-        else if (!knownClientIds.OrderBy(x => x).SequenceEqual(clientIds.OrderBy(x => x)))
-        {
-            logger.Debug(
-                coordinatorClientId.ToString(),
-                $"Client change: Old: {string.Join(",", knownClientIds.OrderBy(x => x))} New: {string.Join(",", clientIds.OrderBy(x => x))}"
-            );
-            await TriggerRebalancingAsync(
-                coordinatorClientId,
-                clientEvent,
-                clientsNow,
-                resourcesNow,
-                onChangeActions,
-                token
-            );
-        }
-        else if (balancedFencingToken != clientEvent.FencingToken)
-        {
-            logger.Debug(
-                coordinatorClientId.ToString(),
-                $"Tenure change: Old fencing token: {balancedFencingToken} New: {clientEvent.FencingToken}"
-            );
-            await TriggerRebalancingAsync(
-                coordinatorClientId,
-                clientEvent,
-                clientsNow,
-                resourcesNow,
-                onChangeActions,
-                token
-            );
-        }
-        else if (clientsNow.Any(x =>
-                     x.ClientStatus == ClientStatus.Waiting && x.CoordinatorStatus == CoordinatorStatus.StopActivity
-                 ))
-        {
-            // PRB-0005: a client that is stopped and not granted needs an assignment, e.g. one that restarted after an
-            // error between two ticks of this coordinator
-            logger.Debug(coordinatorClientId.ToString(), "Client waiting for an assignment");
+            logger.Debug(coordinatorClientId.ToString(), change);
             await TriggerRebalancingAsync(
                 coordinatorClientId,
                 clientEvent,
@@ -190,6 +154,44 @@ internal class Coordinator
         {
             await StartPendingIfDueAsync(coordinatorClientId, clientEvent, onChangeActions, token);
         }
+    }
+
+    // what makes this tick rebalance, as the debug line to log; null when nothing changed since the last rebalance
+    private string ChangeSinceLastRebalance(
+        ClientEvent clientEvent,
+        List<string> resourcesNow,
+        List<Guid> clientIds,
+        List<Client> clientsNow
+    )
+    {
+        if (!knownResources.OrderBy(x => x).SequenceEqual(resourcesNow.OrderBy(x => x)))
+        {
+            return
+                $"Resource change: Old: {string.Join(",", knownResources.OrderBy(x => x))} New: {string.Join(",", resourcesNow.OrderBy(x => x))}";
+        }
+
+        if (!knownClientIds.OrderBy(x => x).SequenceEqual(clientIds.OrderBy(x => x)))
+        {
+            return
+                $"Client change: Old: {string.Join(",", knownClientIds.OrderBy(x => x))} New: {string.Join(",", clientIds.OrderBy(x => x))}";
+        }
+
+        // ADR-0026: a new tenure is a change like any other
+        if (balancedFencingToken != clientEvent.FencingToken)
+        {
+            return $"Tenure change: Old fencing token: {balancedFencingToken} New: {clientEvent.FencingToken}";
+        }
+
+        // PRB-0005: a client that is stopped and not granted needs an assignment, e.g. one that restarted after an
+        // error between two ticks of this coordinator
+        if (clientsNow.Any(x =>
+                x.ClientStatus == ClientStatus.Waiting && x.CoordinatorStatus == CoordinatorStatus.StopActivity
+            ))
+        {
+            return "Client waiting for an assignment";
+        }
+
+        return null;
     }
 
     // PRB-0007: the own share starts on the first tick, under the lease that granted it, after OnAssignmentDelay
@@ -319,30 +321,38 @@ internal class Coordinator
 
         await StopUnresponsiveClientsAsync(coordinatorClientId, clientEvent);
 
-        // stop all resource activity in local coordinator client, and record it like a follower would: a successor
-        // coordinator's stop barrier then waits for this node too if it loses the lease before resources are granted
-        foreach (var onStopAction in onChangeActions.OnStopActions)
+        // PRB-0012: the store's time once the stop is recorded. A follower reads its grant in the keep-alive and records
+        // Active later; a record read in between says Waiting although the follower is about to start. A client counts
+        // as stopped only with a keep-alive after this time: its tick began after the stop was recorded, so the tick
+        // that read the grant is over and its Active, if any, has landed. Keep-alives and TimeNow use the store's clock
+        var stopRecordedAt = (await clientService.GetActiveClientsAsync(clientEvent.ResourceGroup))
+            .Select(x => x.TimeNow)
+            .DefaultIfEmpty(DateTime.MinValue)
+            .Max();
+        if (stopRecordedAt == DateTime.MinValue)
         {
-            onStopAction.Invoke();
+            // the coordinator's own record is always among them, so no time means the client service sets no TimeNow
+            logger.Warn(
+                coordinatorClientId.ToString(),
+                "COORDINATOR: the client service returns no TimeNow; the stop barrier cannot tell a follower that is still starting its handlers from a stopped one (PRB-0012)"
+            );
         }
 
-        store.SetResources(
-            new SetResourcesRequest
-            {
-                AssignmentStatus = AssignmentStatus.AssignmentInProgress,
-                Resources = new List<string>(),
-            }
-        );
+        // stop all resource activity in local coordinator client, and record it like a follower would: a successor
+        // coordinator's stop barrier then waits for this node too if it loses the lease before resources are granted
+        localActivity.Stop(onChangeActions);
         await clientService.SetClientStatusAsync(coordinatorClientId, ClientStatus.Waiting);
 
-        // wait for all live clients to confirm stopped
+        // wait for all live clients to confirm stopped. PRB-0011: a follower confirms at its next tick, so check once
+        // per tick interval (at most every 5 s)
+        var pollInterval = clientEvent.TickInterval > TimeSpan.Zero && clientEvent.TickInterval < MaxBarrierPollInterval
+            ? clientEvent.TickInterval : MaxBarrierPollInterval;
+        var sinceStopRequest = Stopwatch.StartNew();
         var allClientsWaiting = false;
-        var allClientsWaitingCheckCount = 0;
         List<Client> clientsNow = null;
         while (!allClientsWaiting && !token.IsCancellationRequested)
         {
-            allClientsWaitingCheckCount++;
-            await WaitFor(TimeSpan.FromSeconds(5), token);
+            await WaitFor(pollInterval, token);
             clientsNow = await GetLiveClientsAsync(clientEvent, coordinatorClientId);
             if (!clientsNow.Any())
             {
@@ -350,15 +360,19 @@ internal class Coordinator
             }
             else
             {
-                allClientsWaiting = clientsNow.All(x => x.ClientStatus == ClientStatus.Waiting);
+                allClientsWaiting = clientsNow.All(x =>
+                    x.ClientStatus == ClientStatus.Waiting && x.LastKeepAlive > stopRecordedAt
+                );
             }
 
-            if (allClientsWaitingCheckCount % 12 == 0)
+            if (!allClientsWaiting && sinceStopRequest.Elapsed >= StopRequestRepeatInterval)
             {
+                sinceStopRequest.Restart();
                 logger.Warn(
                     coordinatorClientId.ToString(),
                     "COORDINATOR: May be stuck waiting for all live clients to confirm stopped, request stop of the remaining clients!!!"
                 );
+                // a Waiting client without a keep-alive since the stop has nothing to be told again
                 var clientsRemaining = clientsNow.Where(x => x.ClientStatus != ClientStatus.Waiting).ToList();
                 if (clientsRemaining.Any())
                 {
@@ -484,22 +498,7 @@ internal class Coordinator
         clientEvent.CoordinatorToken.FencingTokenViolation = true;
         pendingStart = null;
         logger.Info(coordinatorClientId.ToString(), "COORDINATOR: Fenced out by a newer coordinator, stepping down");
-        if (store.GetResources().AssignmentStatus != AssignmentStatus.AssignmentInProgress)
-        {
-            foreach (var onStopAction in onChangeActions.OnStopActions)
-            {
-                onStopAction.Invoke();
-            }
-
-            store.SetResources(
-                new SetResourcesRequest
-                {
-                    AssignmentStatus = AssignmentStatus.AssignmentInProgress,
-                    Resources = new List<string>(),
-                }
-            );
-        }
-
+        localActivity.StopIfAssigned(onChangeActions);
         await clientService.SetClientStatusAsync(coordinatorClientId, ClientStatus.Waiting);
     }
 
@@ -538,41 +537,6 @@ internal class Coordinator
         }
         catch (TaskCanceledException)
         {
-        }
-    }
-
-    // ADR-0014: a record can expire while this node is paused. The node may still run resources that were reassigned
-    // since, so it stops them before it registers again (the same safety rule as for a demoted coordinator).
-    private async Task<(Client Self, bool ReRegistered)> KeepAliveOrReRegisterAsync(
-        Guid clientId,
-        string resourceGroup,
-        OnChangeActions onChangeActions
-    )
-    {
-        try
-        {
-            return (await clientService.KeepAliveAsync(clientId), false);
-        }
-        catch (ClientNotFoundException)
-        {
-            logger.Warn(clientId.ToString(), "Client record expired: stopping local activity and registering again");
-            if (store.GetResources().AssignmentStatus != AssignmentStatus.AssignmentInProgress)
-            {
-                foreach (var onStopAction in onChangeActions.OnStopActions)
-                {
-                    onStopAction.Invoke();
-                }
-            }
-
-            store.SetResources(
-                new SetResourcesRequest
-                {
-                    AssignmentStatus = AssignmentStatus.AssignmentInProgress,
-                    Resources = new List<string>(),
-                }
-            );
-            await clientService.CreateClientAsync(resourceGroup, clientId);
-            return (await clientService.KeepAliveAsync(clientId), true);
         }
     }
 

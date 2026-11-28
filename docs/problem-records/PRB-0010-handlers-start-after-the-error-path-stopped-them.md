@@ -27,17 +27,16 @@ and a follower stops its handlers only when its record is `Active`.
   first assignment's resources while the coordinator gives them to other nodes: two nodes process a resource at once,
   for as long as the process runs. ADR-0021 accepts at most one follower interval of overlap; this one is unbounded.
 - **Likelihood:** needs the lease request to fail (after its retries for a transient error) while the role task is
-  between reading its grant and invoking the start handlers. That window is one store round trip
-  (`SetClientStatusAsync(Active)`), and the store must fail for the lease but not for that write. It has not been seen
+  between reading its grant and invoking the start handlers. That window is one store round trip (`SetClientStatusAsync(Active)`), and the store must fail for the lease but not for that write. It has not been seen
   in the integration suites or reported.
 
 ## Timeline
 
-| When       | Event                                                                                            |
-|------------|--------------------------------------------------------------------------------------------------|
-| 2026-11-28 | Found by reading `LeaseCoordinatedProvider` during the 6.0.0 review                              |
+| When       | Event                                                                                              |
+|------------|----------------------------------------------------------------------------------------------------|
+| 2026-11-28 | Found by reading `LeaseCoordinatedProvider` during the 6.0.0 review                                |
 | 2026-11-28 | Reproduced by `ErrorPathStopOrderTests` on 6.0.0: events `stop, start:r1` (expected `start, stop`) |
-| 2026-11-28 | Fix on branch `agent/v6.1` (not released); the same test passes                                  |
+| 2026-11-28 | Fix on branch `agent/v6.1` (not released); the same test passes; CR-0017 drafted for 6.1.0         |
 
 ## Evidence
 
@@ -62,11 +61,11 @@ node `Active` and invoking the start handlers. The clean stop path (cancellation
 
 ## Corrective actions
 
-| Action                                                                                                                    | Owner     | Status                       |
-|---------------------------------------------------------------------------------------------------------------------------|-----------|------------------------------|
-| The client loop waits for both tasks to end before any handler is stopped (`WhenEndedAsync`)                              | dradoaica | Done on `agent/v6.1`; review |
-| One place stops the handlers: `Roles/LocalActivity.cs` (`Stop`, `StopIfAssigned`, `KeepAliveOrReRegisterAsync`)          | dradoaica | Done on `agent/v6.1`; review |
-| Release in 6.1.0 with its change record                                                                                   | dradoaica | Open                         |
+| Action                                                                                                          | Owner     | Status                     |
+|-----------------------------------------------------------------------------------------------------------------|-----------|----------------------------|
+| The client loop waits for both tasks to end before any handler is stopped (`WhenEndedAsync`)                    | dradoaica | Done (`agent/v6.1`, 6.1.0) |
+| One place stops the handlers: `Roles/LocalActivity.cs` (`Stop`, `StopIfAssigned`, `KeepAliveOrReRegisterAsync`) | dradoaica | Done (`agent/v6.1`, 6.1.0) |
+| Release in 6.1.0 with its change record                                                                         | dradoaica | Open (CR-0017, Approved)      |
 
 ## Preventive measures
 

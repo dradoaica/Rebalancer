@@ -1,12 +1,21 @@
 name: Tests
 
-# ADR-0035: build, unit tests, dependency scan and the integration suites without ZooKeeper (which need a three-node
-# ensemble and run for hours; change records record their manual runs)
+# ADR-0041 (supersedes ADR-0035): build, unit tests, dependency scan, the integration suites without ZooKeeper, and a
+# ZooKeeper smoke run on the README's three-node ensemble. Runs on pull requests and pushes to main, and is called by
+# release.yml for the tag it publishes. The randomised, disconnection and network-fault ZooKeeper suites run for hours
+# and stay manual (change records record their runs).
 on:
   pull_request:
   push:
     branches:
       - main
+  workflow_call:
+    inputs:
+      ref:
+        description: 'The ref to test (release.yml passes the release tag)'
+        required: false
+        type: string
+        default: ''
 
 env:
   DOTNET_NOLOGO: true
@@ -22,6 +31,8 @@ jobs:
     steps:
       - name: Checkout Code
         uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.ref }}
 
       - name: Setup .NET SDK
         uses: actions/setup-dotnet@v5
@@ -44,3 +55,54 @@ jobs:
           --filter "FullyQualifiedName!~ZooKeeper"
           --logger "console;verbosity=normal"
           -- xUnit.MaxParallelThreads=3
+
+  # ADR-0041 / ADR-0042: the short ZooKeeper classes (18 tests, about 45 s locally) on the README's ensemble. Optional on
+  # pull requests and pushes until three runs in a row pass (then remove continue-on-error); required for a release
+  zookeeper-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    continue-on-error: ${{ github.event_name == 'pull_request' || github.event_name == 'push' }}
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.ref }}
+
+      - name: Setup .NET SDK
+        uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: global.json
+
+      - name: Start the ZooKeeper Ensemble
+        run: |
+          set -euo pipefail
+          docker network create rbr-it-zk
+          SERVERS="server.1=rbr-it-zk1:2888:3888;2181 server.2=rbr-it-zk2:2888:3888;2181 server.3=rbr-it-zk3:2888:3888;2181"
+          for i in 1 2 3; do
+            docker run -d --name rbr-it-zk$i --hostname rbr-it-zk$i --network rbr-it-zk -p 218$i:2181 \
+              -e ZOO_MY_ID=$i -e "ZOO_SERVERS=$SERVERS" zookeeper:3.8
+          done
+          for _ in $(seq 1 60); do
+            ready=0
+            for i in 1 2 3; do
+              if docker exec rbr-it-zk$i bash -c 'echo srvr | nc -q1 localhost 2181' 2>/dev/null | grep -q Mode; then
+                ready=$((ready + 1))
+              fi
+            done
+            if [ "$ready" = 3 ]; then
+              echo "ensemble ready"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "::error::The ZooKeeper ensemble did not start"
+          exit 1
+
+      - name: Build
+        run: dotnet build tests/Rebalancer.IntegrationTests -c Release
+
+      - name: ZooKeeper Smoke Tests
+        run: >-
+          dotnet test tests/Rebalancer.IntegrationTests -c Release --no-build
+          --filter "FullyQualifiedName~ZooKeeper.SingleClientTests|FullyQualifiedName~ZooKeeper.AclTests|FullyQualifiedName~ZooKeeper.BarrierOwnershipTests|FullyQualifiedName~ZooKeeper.ZooKeeperTelemetryTests"
+          --logger "console;verbosity=normal"

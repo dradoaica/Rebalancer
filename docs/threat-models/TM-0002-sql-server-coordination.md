@@ -56,13 +56,13 @@ resource groups, and unbounded growth of the client table.
 - **Out of scope:** SQL Server hardening (patching, TDE, auditing configuration, backups); provisioning tools such as
   `examples/Rebalancer.RabbitMq.Tools` (they write the same tables, with their own credentials).
 - **Assumptions:**
-  - The connection string is supplied by the host application and is a secret.
-  - The operator creates the schema and seeds `ResourceGroups` and `Resources`.
-  - All nodes of all resource groups that share a database use logins with equal rights.
+    - The connection string is supplied by the host application and is a secret.
+    - The operator creates the schema and seeds `ResourceGroups` and `Resources`.
+    - All nodes of all resource groups that share a database use logins with equal rights.
 - **Trust boundaries:**
-  1. Application process ↔ SQL Server (network, TDS).
-  2. Rebalancer nodes ↔ other database principals that can reach the `RBR` schema.
-  3. Resource group ↔ resource group: no boundary inside the schema (see Elevation of Privilege).
+    1. Application process ↔ SQL Server (network, TDS).
+    2. Rebalancer nodes ↔ other database principals that can reach the `RBR` schema.
+    3. Resource group ↔ resource group: no boundary inside the schema (see Elevation of Privilege).
 
 ## Asset and data classification
 
@@ -164,11 +164,11 @@ resource groups, and unbounded growth of the client table.
 ## Residual risk and acceptance
 
 - Residual risks after mitigations:
-  - **Telemetry exports group names** (revision 3): accepted as Low; filter in the collector if needed.
-  - **No authentication of nodes beyond the login,** and no per-group isolation.
-  - ~~**Unbounded `Clients` growth**~~ Resolved in 3.0 (ADR-0014).
-  - **Client-row deletes by the login holder** cause rebalancing churn (D3), not double assignment.
-  - **No audit trail** unless the database provides one.
+    - **Telemetry exports group names** (revision 3): accepted as Low; filter in the collector if needed.
+    - **No authentication of nodes beyond the login,** and no per-group isolation.
+    - ~~**Unbounded `Clients` growth**~~ Resolved in 3.0 (ADR-0014).
+    - **Client-row deletes by the login holder** cause rebalancing churn (D3), not double assignment.
+    - **No audit trail** unless the database provides one.
 - Follow-ups of revision 1: expiry of client rows is decided and implemented (ADR-0014, 3.0.0). The
   least-privilege role script is `db/sqlserver/RebalancerLeastPrivilege.sql` (2026-10-19, verified by
   `SqlServerLeastPrivilegeTests`).

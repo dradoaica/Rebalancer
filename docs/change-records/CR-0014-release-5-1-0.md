@@ -164,9 +164,9 @@ Release notes `docs/release-notes/5.1.0.md`.
 - **Deviations:** none from the implementation plan. The ZooKeeper suite and the rollback rehearsal were N/A, accepted
   with this record (Preconditions).
 - **Follow-ups:**
-  - PRB-0009 (Open): the Redis network-fault liveness failure.
-  - ADR-0034 (5.x deprecations, 6.0 public API) and ADR-0035 (tests and dependency scan in CI): accepted, each to be
-    released with its own change record.
+    - PRB-0009 (Open): the Redis network-fault liveness failure.
+    - ADR-0034 (5.x deprecations, 6.0 public API) and ADR-0035 (tests and dependency scan in CI): accepted, each to be
+      released with its own change record.
 
 ## Sources
 

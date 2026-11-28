@@ -11,7 +11,7 @@ CREATE TABLE RBR.Clients
     Resources         VARCHAR(MAX
 ) NOT NULL,
     FencingToken      INT              NOT NULL,
-    CONSTRAINT ConsumersPK PRIMARY KEY CLUSTERED (ClientId ASC)
+    CONSTRAINT ConsumersPK PRIMARY KEY NONCLUSTERED (ClientId ASC)
 );
 
 CREATE TABLE RBR.ResourceGroups
@@ -33,6 +33,10 @@ CREATE TABLE RBR.Resources
     ResourceName  VARCHAR(1000) NOT NULL,
     CONSTRAINT QueuesPK PRIMARY KEY CLUSTERED (ResourceGroup ASC, ResourceName ASC)
 );
+
+-- ADR-0043: the coordinator reads and expires its group's records each tick, so the table is stored by group; the
+-- primary key stays on ClientId (nonclustered) for the statements by client. Keep-alives change no column of either.
+CREATE CLUSTERED INDEX CX_Clients_ResourceGroup ON RBR.Clients (ResourceGroup, ClientId);
 
 ALTER TABLE RBR.Clients
     ADD DEFAULT (1) FOR FencingToken;

@@ -41,6 +41,7 @@ public sealed class SqlServerCoordinatorLeaseTests
         var (clients, store, coordinator, actions, events, self) = await SingleCoordinatorAsync();
         var follower = Guid.NewGuid();
         await clients.CreateClientAsync(Group, follower);
+        clients.Ticking.Add(follower);
         // a newer coordinator takes the lease while this one waits at the stop barrier
         clients.AfterStopActivity = () => clients.Lease = (Guid.NewGuid(), 2);
 
@@ -75,6 +76,7 @@ public sealed class SqlServerCoordinatorLeaseTests
         var (clients, _, coordinator, actions, _, self) = await SingleCoordinatorAsync();
         var follower = Guid.NewGuid();
         await clients.CreateClientAsync(Group, follower);
+        clients.Ticking.Add(follower);
         await coordinator.ExecuteCoordinatorRoleAsync(self, Event(1), actions, CancellationToken.None);
         Assert.Equal(CoordinatorStatus.ResourcesGranted, clients.Get(follower).CoordinatorStatus);
         await clients.SetClientStatusAsync(follower, ClientStatus.Active); // the follower started its resources
@@ -137,6 +139,12 @@ public sealed class SqlServerCoordinatorLeaseTests
         // test hook, run after a successful StopActivity
         public Action? AfterStopActivity { get; set; }
 
+        /// <summary>
+        ///     PRB-0012: followers that tick between two reads of the coordinator, as running nodes do: each read finds a
+        ///     keep-alive newer than the previous one.
+        /// </summary>
+        public HashSet<Guid> Ticking { get; } = [];
+
         public Task CreateClientAsync(string resourceGroup, Guid clientId)
         {
             clients[clientId] = new Client
@@ -151,8 +159,14 @@ public sealed class SqlServerCoordinatorLeaseTests
             return Task.CompletedTask;
         }
 
-        public Task<List<Client>> GetActiveClientsAsync(string resourceGroup) =>
-            Task.FromResult(
+        public Task<List<Client>> GetActiveClientsAsync(string resourceGroup)
+        {
+            foreach (var id in Ticking)
+            {
+                clients[id].LastKeepAlive = DateTime.UtcNow;
+            }
+
+            return Task.FromResult(
                 clients.Values
                     .Where(x => x.ResourceGroup == resourceGroup &&
                                 x.ClientStatus is ClientStatus.Waiting or ClientStatus.Active
@@ -160,6 +174,7 @@ public sealed class SqlServerCoordinatorLeaseTests
                     .Select(Copy)
                     .ToList()
             );
+        }
 
         public Task<Client> KeepAliveAsync(Guid clientId)
         {

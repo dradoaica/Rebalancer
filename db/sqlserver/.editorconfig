@@ -1,0 +1,12 @@
+# SQL Server (T-SQL) scripts in this folder and below. Not root: the repository's .editorconfig applies too.
+# The SQL dialect is not an EditorConfig setting. In Rider, map this folder to "SQL Server" (Settings | Languages &
+# Frameworks | SQL Dialects); otherwise the formatter treats the scripts as generic SQL.
+
+[*.sql]
+charset = utf-8
+end_of_line = lf
+indent_style = space
+indent_size = 4
+insert_final_newline = true
+trim_trailing_whitespace = true
+max_line_length = 120

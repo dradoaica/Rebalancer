@@ -5,11 +5,13 @@
         <LangVersion>default</LangVersion>
         <Nullable>enable</Nullable>
         <RootNamespace>Rebalancer.Extensions.DependencyInjection</RootNamespace>
-        <Description>Microsoft.Extensions.DependencyInjection registration helpers for Rebalancer.</Description>
+        <Description>Microsoft.Extensions.DependencyInjection registration helpers for Rebalancer, and a hosted client for the .NET Generic Host.</Description>
     </PropertyGroup>
 
     <ItemGroup>
         <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="10.0.14"/>
+        <!-- ADR-0039: IHostedService for AddRebalancerHostedClient -->
+        <PackageReference Include="Microsoft.Extensions.Hosting.Abstractions" Version="10.0.14"/>
     </ItemGroup>
 
     <ItemGroup>
