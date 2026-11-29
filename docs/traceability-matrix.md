@@ -61,6 +61,8 @@ test project is added.
 
 ### Change records (releases)
 
+One row per release. The README lists the same releases for users, with their release notes and migration guides.
+
 | Record                                                                          | Status                                                                                                                            | Covers                                                                                                          |
 |---------------------------------------------------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------|-----------------------------------------------------------------------------------------------------------------|
 | [CR-0001](change-records/CR-0001-coordination-safety-and-provider-ownership.md) | **Implemented** (2.1.0, `2952de6`); rollback rehearsed (reported 2026-10-20); [release notes](release-notes/2.1.0.md)             | ADR 0006–0009, PRB fixes; Redis all-nodes-at-once upgrade                                                       |
@@ -127,5 +129,5 @@ test project is added.
 
 ---
 
-**Maintenance:** At release boundaries, align story **Done** states and add a change record reference in
-`docs/change-records/` if your process requires it.
+**Maintenance:** at each release, add its row under [Change records (releases)](#change-records-releases), its line
+in the README's Documentation list, and align story **Done** states. No other document keeps a current version.

@@ -53,11 +53,9 @@ the `Microsoft.Extensions.DependencyInjection` extensions in `src/Rebalancer.Ext
 removed in 3.0 ([ADR-0013](../adrs/0013-explicit-providers-only-remove-static-registry.md)). A client owns and disposes
 its provider; use one provider per client ([ADR-0016](../adrs/0016-rebalancer-client-owns-its-provider.md)).
 
-Current version: **7.0.1** (CR-0019, dependency updates only; [release notes](../release-notes/7.0.1.md)). 7.0.0: CR-0018, [release notes](../release-notes/7.0.0.md), [migration guide](../release-notes/migrating-to-7.0.md). Since 5.0.0, SQL Server,
-PostgreSQL and Redis share their coordination
-code in `Rebalancer.LeaseCoordination`; SQL Server and Redis service types moved namespace (eight library packages;
-CR-0013, [migration guide](../release-notes/migrating-to-5.0.md)).
-Release history: [`docs/release-notes/`](../release-notes/).
+Since 5.0.0, SQL Server, PostgreSQL and Redis share their coordination code in `Rebalancer.LeaseCoordination`
+(eight library packages; CR-0013, [migration guide](../release-notes/migrating-to-5.0.md)). Releases and migration
+guides: [README](../../README.md#documentation), [`docs/release-notes/`](../release-notes/).
 
 ## Coordination state per backend
 
@@ -127,8 +125,7 @@ The coordination protocols are specified in TLA+ in [`docs/tlaplus/`](../tlaplus
 ## Errors
 
 `OnAborted` reports an error. ZooKeeper raises it only when a client gives up; SQL Server, PostgreSQL and Redis raise it
-for every error, and with auto-recovery the client restarts and is assigned again (a follower too since the PRB-0005
-fix;
+for every error, and with auto-recovery the client restarts and is assigned again (a follower too since the PRB-0005 fix;
 until then its record stayed `Terminated`). A client that gives up reports `ClientState.Aborted` on all four backends;
 SQL Server and Redis have reported this state since 4.2.0 (US-0021). Hosts should judge participation by
 `GetCurrentState()`, not by the event.
@@ -141,8 +138,7 @@ SQL Server and Redis have reported this state since 4.2.0 (US-0021). Hosts shoul
   elections. Tags: backend and group; never resource names.
 - **Health** ([ADR-0023](../adrs/0023-health-check-for-a-rebalancer-client.md)): `RebalancerClientHealthCheck` in its
   own package observes the host's client (state, and `OnAborted` until the client is assigned again); it never calls
-  the backend. All four backends report `ClientState.Aborted` after a final error; SQL Server and Redis have done so
-  since 4.2.0 (US-0021).
+  the backend; see [Errors](#errors) for when a client reports `ClientState.Aborted`.
 
 ## Access control
 
