@@ -15,7 +15,8 @@ a group of participating nodes.
 - Single Active-Consumer / Active-Backup
 
 - Create an application cluster that consumes a single resource in a highly available manner. The cluster leader
-  (Coordinator) consumes the single resource, and the slaves (Followers) remain idle in backup in case the leader dies.
+  (Coordinator) consumes the single resource, and the other nodes (Followers) remain idle in backup in case the leader
+  dies.
 
 ### Balancing assignment of multiple resources over multiples nodes
 
@@ -37,11 +38,10 @@ The important terms are:
 
 - Resource Group = Group of Nodes + Group of Resources
 
-When a node becomes active, it notifies the other nodes. One node is the Coordinator (leader) and the rest are Followers
-. The Coordinator has the job to assign resources to nodes. It monitors the coming and going of nodes, as well as
-changes
-to the number of resources available to the resource group. When any change happens to the nodes or resources, then the
-Coordinator triggers a rebalancing.
+When a node becomes active, it notifies the other nodes. One node is the Coordinator (leader) and the rest are
+Followers. The Coordinator has the job to assign resources to nodes. It monitors the coming and going of nodes, as well
+as changes to the number of resources available to the resource group. When any change happens to the nodes or
+resources, then the Coordinator triggers a rebalancing.
 
 ZooKeeper supports two rebalancing modes: a resource barrier and a global barrier. In ZooKeeper's global-barrier mode:
 
@@ -86,6 +86,8 @@ Other languages would need their own implementation of the protocol.
 - [Architecture overview](docs/architecture/rebalancer-overview.md) — component diagram
 - [Architectural decision records](docs/adrs/) — `docs/adrs/`
 - [User stories](docs/user-stories/) — `docs/user-stories/`
+- [Release notes 7.0.1](docs/release-notes/7.0.1.md) — dependency updates on the .NET 10 line; no API, behavior or
+  data change
 - [Release notes 7.0.0](docs/release-notes/7.0.0.md) and [migration guide](docs/release-notes/migrating-to-7.0.md) —
   Redis groups upgrade all nodes at once (client records as hash fields), the blocking wait and
   `ClientState.NoProvider` removed, nullable annotations, fewer resources move at a rebalance, Unicode names on SQL

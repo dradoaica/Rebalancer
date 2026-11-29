@@ -1,6 +1,6 @@
 ---
 id: CR-0019
-status: Approved
+status: Implemented
 date: 2026-11-29
 owner: "dradoaica"
 approved-by: [ "dradoaica" ]            # set by a human only (dradoaica, in session 2026-11-29)
@@ -90,8 +90,16 @@ Release notes `docs/release-notes/7.0.1.md` on the GitHub release.
 
 ## Post-implementation
 
-- **Actual outcome:** {after change}
-- **Follow-ups:** {tickets, problem records if needed}
+- **Actual outcome (2026-11-29 UTC):**
+    - dradoaica squash-merged `agent/v7.0.1` into `main` as `d20f4f7` (its tree identical to the branch's commit `eb66e61`, no CI-skip marker; no pull request) and pushed it. The push started "Tests" only; no "Release Packages" run (ADR-0041).
+    - "Tests" on `d20f4f7` succeeded, 09:51:30–10:11:01 UTC (https://github.com/dradoaica/Rebalancer/actions/runs/46249445337): unit tests 171/171, "No vulnerable packages.", integration tests without ZooKeeper 126/126 in 18.0 min; `zookeeper-smoke` 18/18 in 48.7 s. This covers the integration precondition left open (not run locally, accepted by dradoaica).
+    - dradoaica published the GitHub release `v7.0.1` on `d20f4f7861872b1d4aab16ff09b0e7415ce1c336`, 10:11:50 UTC (https://github.com/dradoaica/Rebalancer/releases/tag/v7.0.1), with the full SHA. "Release Packages" ran on the `release` event (https://github.com/dradoaica/Rebalancer/actions/runs/46251114116) and succeeded: `version` 10:11:55–10:12:03 UTC; `tests / tests` 10:12:05–10:34:18 and `tests / zookeeper-smoke` 10:12:05–10:13:28 (test counts not retrievable from the reusable workflow's logs with `gh`); `release` 10:34:20–10:34:52, which packed the eight packages at 7.0.1 and pushed each to GitHub Packages ("Your package was pushed." eight times).
+    - Both validation checks are met.
+- **Deviations:** none from the plan. No pull request, as the plan's step 2 allowed: "Tests" ran on the push only.
+- **Follow-ups:**
+    - Status set to Implemented, confirmed by dradoaica (in session 2026-11-29).
+    - Rollback to 7.0.0 not rehearsed (accepted); no data or protocol change.
+    - `Microsoft.Data.SqlClient` 8.0 and the .NET 11 package line: out of scope; an ADR if wanted.
 
 ## Sources
 

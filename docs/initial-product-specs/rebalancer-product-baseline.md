@@ -56,7 +56,8 @@ this repository).
   ([US-0012](../user-stories/US-0012-register-rebalancer-with-dependency-injection.md)). The static `Providers` registry
   was removed in 3.0; without DI, pass the provider to `RebalancerClient`
   ([ADR-0013](../adrs/0013-explicit-providers-only-remove-static-registry.md), [US-0015](../user-stories/US-0015-supply-provider-explicitly-to-rebalancer-client.md)).
-- Current release: **7.0.0** (the blocking wait and `ClientState.NoProvider` removed, ADR-0045; nullable annotations, ADR-0044; sticky allocation, ADR-0046 option A; Redis client records as hash fields, ADR-0047; Unicode names on SQL Server, ADR-0048; resource names with commas, PRB-0013; CR-0018; [release notes](../release-notes/7.0.0.md), [migration guide](../release-notes/migrating-to-7.0.md)).
+- Current release: **7.0.1** (dependency updates on the .NET 10 line, CR-0019; [release notes](../release-notes/7.0.1.md)).
+  Previous: **7.0.0** (the blocking wait and `ClientState.NoProvider` removed, ADR-0045; nullable annotations, ADR-0044; sticky allocation, ADR-0046 option A; Redis client records as hash fields, ADR-0047; Unicode names on SQL Server, ADR-0048; resource names with commas, PRB-0013; CR-0018; [release notes](../release-notes/7.0.0.md), [migration guide](../release-notes/migrating-to-7.0.md)).
   Previous: **6.1.0** (three fixes in the lease coordination, PRB-0010, PRB-0011, PRB-0012; async client API,
   ADR-0038; hosted client, ADR-0039; SQL Server client records clustered by group, ADR-0043; packages published from
   GitHub releases, ADR-0041; CR-0017; [release notes](../release-notes/6.1.0.md)), **6.0.0** (Redis writes as server-side scripts, ADR-0037, PRB-0009; the types deprecated in 5.2 internal,
@@ -86,8 +87,8 @@ this repository).
 - ZooKeeper paths may hold assignment metadata — use **ACLs** and private networks. Credentials or an explicit ACL are
   required since 3.0 (ADR-0011); operator-created znodes: runbook in `src/Rebalancer.ZooKeeper/README.md`.
 - SQL Server: role `rebalancer_node` in `db/sqlserver/RebalancerLeastPrivilege.sql`. PostgreSQL: role
-  `rebalancer_node` in `db/postgresql/RebalancerLeastPrivilege.sql`. Redis 4.0: one ACL user per group, no shared
-  keys.
+  `rebalancer_node` in `db/postgresql/RebalancerLeastPrivilege.sql`. Redis: one ACL user per group, no shared keys
+  (4.0); it also needs `+eval +evalsha` since 6.0 (ADR-0037).
 - Threat models: [`docs/threat-models/`](../threat-models/) (TM-0001 ZooKeeper, TM-0002 SQL Server, TM-0003 Redis,
   TM-0004 PostgreSQL).
 

@@ -40,10 +40,11 @@ frozen node blocks its partitions until the broker notices the dead connection (
 consumers overlap.
 
 **Scaling and deploys.** In A, with SQL Server, PostgreSQL or Redis (including Valkey), a node joining or leaving makes
-the lease-based coordinator stop all consumers before reassigning. Its 5-second barrier polling can contribute to the
-pause, but does not guarantee a pause of any fixed duration; ZooKeeper has distinct resource-barrier and global-barrier
-modes ([architecture overview](../architecture/rebalancer-overview.md)). In B, only the partitions that change consumer
-pause.
+the lease-based coordinator stop all consumers before reassigning. The pause lasts until every consumer has stopped; the
+coordinator checks for that once per tick (since 6.1, PRB-0011: about 0.4 s with a 1 s heartbeat). Since 7.0 each queue
+stays with the node that had it, as far as the even split allows (ADR-0046), so fewer queues change node. ZooKeeper has
+distinct resource-barrier and global-barrier modes ([architecture overview](../architecture/rebalancer-overview.md)). In
+B, only the partitions that change consumer pause.
 
 **A message that keeps failing.** A gets retry counting and dead-lettering from quorum queues. B has neither; the
 application retries and writes failed messages to its own parking stream or queue. For conversations, neither is

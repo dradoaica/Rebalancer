@@ -11,11 +11,11 @@ against an older one.
 
 | Version | Supported                                    |
 |---------|----------------------------------------------|
-| 6.0.x   | Yes                                          |
-| < 6.0   | No – upgrade; see the migration guides below |
+| 7.0.x   | Yes                                          |
+| < 7.0   | No – upgrade; see the migration guides below |
 
-4.3.x gets no further fixes. 5.0 and later need .NET 10 (ADR-0033); hosts on .NET 8 or .NET 9 lose Microsoft's own
-security fixes on 10 November 2026, when both reach end of support, so move them to .NET 10 together with Rebalancer.
+4.3.x gets no further fixes. 5.0 and later need .NET 10 (ADR-0033); hosts on .NET 8 or .NET 9 lost Microsoft's own
+security fixes on 10 November 2026, when both reached end of support, so move them to .NET 10 together with Rebalancer.
 
 All packages (`Rebalancer.Core`, `Rebalancer.LeaseCoordination`, `Rebalancer.SqlServer`, `Rebalancer.PostgreSql`,
 `Rebalancer.Redis`, `Rebalancer.ZooKeeper`, `Rebalancer.Extensions.DependencyInjection`,
@@ -24,7 +24,8 @@ of a resource group.
 
 If you cannot upgrade, say why in your report so we understand your situation. Upgrade notes:
 [3.0](docs/release-notes/migrating-to-3.0.md), [4.0](docs/release-notes/migrating-to-4.0.md),
-[5.0](docs/release-notes/migrating-to-5.0.md), [6.0](docs/release-notes/migrating-to-6.0.md).
+[5.0](docs/release-notes/migrating-to-5.0.md), [6.0](docs/release-notes/migrating-to-6.0.md),
+[7.0](docs/release-notes/migrating-to-7.0.md).
 
 ### Known advisories
 

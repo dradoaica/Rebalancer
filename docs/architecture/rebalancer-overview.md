@@ -53,7 +53,7 @@ the `Microsoft.Extensions.DependencyInjection` extensions in `src/Rebalancer.Ext
 removed in 3.0 ([ADR-0013](../adrs/0013-explicit-providers-only-remove-static-registry.md)). A client owns and disposes
 its provider; use one provider per client ([ADR-0016](../adrs/0016-rebalancer-client-owns-its-provider.md)).
 
-Current version: **7.0.0** (CR-0018; [release notes](../release-notes/7.0.0.md), [migration guide](../release-notes/migrating-to-7.0.md)). Since 5.0.0, SQL Server,
+Current version: **7.0.1** (CR-0019, dependency updates only; [release notes](../release-notes/7.0.1.md)). 7.0.0: CR-0018, [release notes](../release-notes/7.0.0.md), [migration guide](../release-notes/migrating-to-7.0.md). Since 5.0.0, SQL Server,
 PostgreSQL and Redis share their coordination
 code in `Rebalancer.LeaseCoordination`; SQL Server and Redis service types moved namespace (eight library packages;
 CR-0013, [migration guide](../release-notes/migrating-to-5.0.md)).
@@ -103,6 +103,8 @@ election and barriers ([ADR-0003](../adrs/0003-zookeeper-barriers-leader-electio
 | A client that stopped responding but still holds resources is told to stop; it does so at its first tick after resuming                                                                                     | ADR-0019, PRB-0003  |
 | A coordinator acts only while the lease names it with its fencing token: each tick checks it, stop and grant carry it, a fenced-out coordinator stops its handlers, and each tenure starts with a rebalance | ADR-0026            |
 | A client that restarts after an error resets its record as a new registration would, so it is assigned again                                                                                                | PRB-0005            |
+| The stop barrier counts a client as stopped only after a keep-alive written after the stop request, so a client slow to start its handlers cannot pass it                                                   | PRB-0012            |
+| When the lease request fails while a client starts its handlers, it waits for the start to finish before it stops them, so they never run after an error                                                    | PRB-0010            |
 | No fencing token for resource handlers: a resumed process can run its handlers for up to one follower interval                                                                                              | ADR-0021 (option D) |
 
 Keep the lease expiry (`LeaseExpirySeconds`) well above the longest pause a node can have (GC, VM freeze); see the
@@ -155,4 +157,5 @@ The library has no access control of its own; it relies on the store's identity.
 - **SQL Server:** a dedicated login in the role `rebalancer_node`.
 - **PostgreSQL:** logins that are members of the role `rebalancer_node` (`db/postgresql/RebalancerLeastPrivilege.sql`),
   TLS with full verification (TM-0004).
-- **Redis:** one ACL user per group, confined to `RBR:Lease:{g}`, `RBR:Resources:{g}` and `RBR:Clients:{g}` (4.0).
+- **Redis:** one ACL user per group, confined to `RBR:Lease:{g}`, `RBR:Resources:{g}` and `RBR:Clients:{g}` (4.0),
+  with `+eval +evalsha` since 6.0 (ADR-0037).
