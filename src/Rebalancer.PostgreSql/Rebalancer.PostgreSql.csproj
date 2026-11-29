@@ -7,7 +7,7 @@
 
     <ItemGroup>
         <!-- ADR-0030; the 10.x line since the packages target net10.0 (ADR-0033) -->
-        <PackageReference Include="Npgsql" Version="10.0.3"/>
+        <PackageReference Include="Npgsql" Version="10.0.4"/>
     </ItemGroup>
 
     <ItemGroup>
