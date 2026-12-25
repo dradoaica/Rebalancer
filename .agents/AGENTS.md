@@ -357,7 +357,8 @@ All governance rules (ADR backing, traceability citations, learning loops) are *
 boundary**.
 
 - **No assumed automation:** No automation beyond `scripts/govern_check.py` is assumed. It covers only mechanical
-  checks; do not assume CI runs it or that anything else enforces a gate.
+  checks. On GitHub, `.github/workflows/govern-check.yml` runs it; do not assume that it blocks a merge or that anything
+  else enforces a gate.
 - **Manual checklist enforcement:** Treat every gate verification as a mandatory manual checklist item for yourself and
   human reviewers.
 - **Documentation-backed changes:** Apply the change-tier matrix and its classification rules. Do not treat a draft

@@ -1,0 +1,35 @@
+# Runs the governance checker (.agents/rules/02-governance-checks.md). It blocks a merge only if branch protection
+# makes this job a required check. A green run is not approval.
+name: govern-check
+
+on:
+  pull_request:
+  push:
+    branches: [ main ]
+
+permissions:
+  contents: read
+
+jobs:
+  govern-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # GOV-10 compares with the base commit
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: Checker tests
+        run: python3 -I -m unittest discover -s scripts/tests
+      - name: Governance check
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+            python3 -I scripts/govern_check.py --base "$BASE"
+          else
+            echo "::warning::No base commit (first push or rewritten history); GOV-10 is skipped."
+            python3 -I scripts/govern_check.py
+          fi

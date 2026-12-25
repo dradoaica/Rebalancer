@@ -51,7 +51,8 @@ Git records submodules in **`.gitmodules`** at the repository root. That file is
 - **Change records**: `docs/change-records/`
 - **Problem records**: `docs/problem-records/`
 - **Governance checker** (for humans and agents): `python3 -I scripts/govern_check.py` (Python 3.13+, see
-  `.agents/rules/02-governance-checks.md`); tests: `python3 -I -m unittest discover -s scripts/tests`
+  `.agents/rules/02-governance-checks.md`); tests: `python3 -I -m unittest discover -s scripts/tests`;
+  CI on GitHub: `.github/workflows/govern-check.yml`
 
 ## Extending agent governance
 

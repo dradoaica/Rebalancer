@@ -5,10 +5,14 @@
 ## Governance decision tree (what to draft when)
 
 If the required governance artifact is missing, **you** draft it (under the matching persona). If the human asked for
-work, follow this decision tree:
+work, follow this decision tree. More than one answer can be yes; draft every artifact that applies:
 
 - **Is this a new or changed decision that is expensive to reverse?**
     - Yes → **Draft a decision record** (typically an ADR) in `docs/adrs/` (blocking gate).
+- **Is this a new user-facing capability with no `Ready` story?**
+    - Yes → **Draft a user story** in `docs/user-stories/`.
+- **Does it affect security posture (authentication, authorization, secrets, sensitive data, network exposure)?**
+    - Yes → **Draft or update a threat model** in `docs/threat-models/`.
 - **Is this proposing a change to an existing service / process with operational risk?**
     - Yes → **Draft a change record** in `docs/change-records/` (include rollback plan).
 - **Is this defining or changing a service offering (SLAs, support model, transition plan)?**
@@ -33,8 +37,8 @@ Agents **author drafts**; humans **review and approve** when a gate requires it.
 | Persona (file in `.agents/agents/`)                                         | Primary artifacts to draft                                                                                           |
 |-----------------------------------------------------------------------------|----------------------------------------------------------------------------------------------------------------------|
 | `agile-user-story-writer.md`                                                | User stories in `docs/user-stories/`                                                                                 |
-| `enterprise-architect.md`, `solutions-architect.md`, `systems-architect.md` | Decision records, architecture notes, SDPs (as appropriate)                                                          |
-| `devsecops-engineer.md`                                                     | Change records (ops/pipeline/security sections), CaC/IaC-related proposals                                           |
+| `enterprise-architect.md`, `solutions-architect.md`, `systems-architect.md` | Decision records, architecture notes, SDPs (as appropriate); `systems-architect` also threat models                  |
+| `devsecops-engineer.md`                                                     | Threat models, change records, problem records, CaC/IaC-related proposals                                            |
 | `full-stack-developer.md`, `mobile-developer.md`                            | Implementation **against** approved artifacts; may draft supporting stories or ADR input—not unilateral architecture |
 | `qa-automation-engineer.md`                                                 | Test plans, quality criteria, automation proposals traceable to stories/specs                                        |
 | `orchestrator.md`                                                           | Task decomposition plans, subagent dispatch specs (`.agents/commands/cmd-dispatch-subagent.md`), integrated MRs/PRs  |

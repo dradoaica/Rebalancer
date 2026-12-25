@@ -12,6 +12,8 @@ merge requests / pull requests, code reviews, release gates, decision-record acc
   approval. Agent-to-agent review may *inform* a human decision; it never *replaces* it.
 - An agent **MUST NOT** set a decision record to **Accepted**, or trigger a deployment, on its own authority (see
   `.agents/AGENTS.md` → Co-Governance Protocol and Decision-record gate).
+- An agent **MUST NOT** approve or merge through a human's account or credentials, even when its tools are signed in as
+  that human. Such an approval is void (`.agents/protocols/multi-human-collaboration.md` → Agent identity).
 - An agent **MUST** stop at the approval boundary and hand off to a human with a clear summary of what needs approving
   and why.
 

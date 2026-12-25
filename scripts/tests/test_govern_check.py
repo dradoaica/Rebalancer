@@ -84,6 +84,10 @@ depends-on: [ ]
 ---
 
 # Service Design Package: orders API
+
+## Sources
+
+- None
 """
 
 THREAT_MODEL = """---
@@ -99,6 +103,10 @@ superseded-by: ""
 ---
 
 # Threat model: orders API
+
+## Sources
+
+- None
 """
 
 CHANGE_RECORD = """---
@@ -191,6 +199,12 @@ class GovernCheckTest(Fixture):
         self.edit(STORY_PATH, "id: US-0001", "id: US-0002")
         self.assertEqual(self.checks(), {"GOV-03"})
 
+    def test_gov03_artifact_in_a_subfolder_is_reported_and_still_checked(self) -> None:
+        hidden = ADR.replace("ADR-0001", "ADR-0002").replace('"primary datastore"', '"cache"')
+        self.write("docs/adrs/archive/0002-use-a-cache.md",
+                   hidden.replace('approved-by: [ "alice" ]', "approved-by: [ ]"))
+        self.assertEqual(self.checks(), {"GOV-03", "GOV-07"})
+
     def test_gov04_duplicate_number_under_two_titles(self) -> None:
         second = ADR.replace("status: Accepted", "status: Proposed").replace('"primary datastore"', '"cache"')
         self.write("docs/adrs/0001-use-a-cache.md", second)
@@ -208,6 +222,40 @@ class GovernCheckTest(Fixture):
         self.edit(ADR_PATH, "- None", "- `docs/sdps/missing.md`")
         self.assertEqual(self.checks(), {"GOV-06"})
 
+    def test_gov06_sources_section_missing_or_empty(self) -> None:
+        self.edit(ADR_PATH, "## Sources\n\n- None\n", "## Sources\n")
+        self.assertEqual(self.checks(), {"GOV-06"})
+        self.edit(ADR_PATH, "## Sources\n", "")
+        self.assertEqual(self.checks(), {"GOV-06"})
+
+    def test_gov06_untouched_template_placeholder_is_not_a_source(self) -> None:
+        for line in ("- {ADR, SDP, change record, or spec paths}", "- ADRs: `docs/adrs/…`",
+                     "* <!-- path and section -->"):
+            with self.subTest(line=line):
+                self.write(ADR_PATH, ADR.replace("- None", line))
+                self.assertEqual(self.checks(), {"GOV-06"})
+        self.write(ADR_PATH, ADR.replace("- None", "- None\n- ADRs: `docs/adrs/…`"))
+        self.assertEqual(self.checks(), set())
+
+    def test_gov06_sources_not_required_once_a_record_is_retired_or_predates_the_rule(self) -> None:
+        self.edit(STORY_PATH, "status: Ready", "status: Done")
+        self.edit(ADR_PATH, "status: Accepted", "status: Superseded")
+        self.edit(ADR_PATH, "## Sources\n\n- None\n", "")
+        shutil.copy(next(REPO.glob("docs/adrs/0000-*.md")), self.root / "docs/adrs")
+        self.assertEqual(self.checks(), set())
+
+    def test_gov07_placeholder_or_bot_approver(self) -> None:
+        text = (self.root / ADR_PATH).read_text(encoding="utf-8")
+        for approver in ("TBD", "todo", "N/A", "{name}", "<handle>", "?", " ", "release-app[bot]"):
+            with self.subTest(approver=approver):
+                self.write(ADR_PATH, text.replace('approved-by: [ "alice" ]', f'approved-by: [ "{approver}" ]'))
+                self.assertEqual(self.checks(), {"GOV-07"})
+
+    def test_gov07_placeholder_is_ignored_before_approval(self) -> None:
+        self.edit(STORY_PATH, "status: Ready", "status: Draft")
+        self.edit(STORY_PATH, 'approved-by: [ "alice" ]', 'approved-by: [ "TBD" ]')
+        self.assertEqual(self.checks(), set())
+
     def test_gov07_binding_status_without_approver(self) -> None:
         self.edit(ADR_PATH, 'approved-by: [ "alice" ]', "approved-by: [ ]")
         self.assertEqual(self.checks(), {"GOV-07"})
@@ -219,6 +267,26 @@ class GovernCheckTest(Fixture):
     def test_gov09_two_accepted_decisions_on_one_concern(self) -> None:
         self.write("docs/adrs/0002-use-another-datastore.md", ADR.replace("ADR-0001", "ADR-0002"))
         self.assertEqual(self.checks(), {"GOV-09"})
+
+    def test_gov12_story_past_ready_with_unaccepted_decision(self) -> None:
+        self.edit(ADR_PATH, "status: Accepted", "status: Proposed")
+        story = (self.root / STORY_PATH).read_text(encoding="utf-8")
+        for status in ("Ready", "In progress", "Done"):
+            with self.subTest(status=status):
+                self.write(STORY_PATH, story.replace("status: Ready", f"status: {status}"))
+                self.assertEqual(self.checks(), {"GOV-12"})
+        self.write(STORY_PATH, story.replace("status: Ready", "status: Draft"))
+        self.assertEqual(self.checks(), set())
+
+    def test_gov12_done_story_with_rejected_decision(self) -> None:
+        self.edit(ADR_PATH, "status: Accepted", "status: Rejected")
+        self.edit(STORY_PATH, "status: Ready", "status: Done")
+        self.assertEqual(self.checks(), {"GOV-12"})
+
+    def test_gov12_done_story_survives_a_superseded_decision(self) -> None:
+        self.edit(ADR_PATH, "status: Accepted", "status: Superseded")
+        self.edit(STORY_PATH, "status: Ready", "status: Done")
+        self.assertEqual(self.checks(), set())
 
     def test_gov11_skill_without_provenance(self) -> None:
         self.write(".agents/skills/other/SKILL.md", "---\nname: other\n---\n")
@@ -301,7 +369,8 @@ class ImmutabilityTest(Fixture):
         self.write(CR_PATH, CHANGE_RECORD)
         self.git("init", "-q")
         self.git("add", "-A")
-        self.git("-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", "commit", "-qm", "base")
+        self.git("-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", "commit", "-qm",
+                 "base")
 
     def git(self, *args: str) -> None:
         subprocess.run(["git", "-C", str(self.root), *args], check=True, capture_output=True)
@@ -344,14 +413,16 @@ class DriftTest(unittest.TestCase):
             schema = govern_check.load_schema(REPO / "docs" / kind.folder)
             self.assertIsNotNone(schema, kind.folder)
             self.assertLessEqual(kind.approved, schema.statuses, kind.folder)
-        every_status = set().union(*(govern_check.load_schema(REPO / "docs" / k.folder).statuses for k in govern_check.KINDS))
+        every_status = set().union(
+            *(govern_check.load_schema(REPO / "docs" / k.folder).statuses for k in govern_check.KINDS))
         self.assertLessEqual(govern_check.STALE_DEPENDENT | govern_check.STALE_DEPENDENCY, every_status)
 
     def test_readme_naming_examples_match_the_checker(self) -> None:
         for kind in govern_check.KINDS:
             readme = (REPO / "docs" / kind.folder / "README.md").read_text(encoding="utf-8")
             naming = readme.split("## Naming", 1)[1].split("\n## ", 1)[0]
-            examples = [span for span in re.findall(r"`([^`]+\.md)`", naming) if not any(mark in span for mark in ("NNNN", "<", "/"))]
+            spans = re.findall(r"`([^`]+\.md)`", naming)
+            examples = [span for span in spans if not any(mark in span for mark in ("NNNN", "<", "/"))]
             self.assertTrue(examples, f"no naming example in docs/{kind.folder}/README.md")
             for example in examples:
                 self.assertRegex(example, kind.name_re, f"docs/{kind.folder}/README.md")
@@ -360,6 +431,21 @@ class DriftTest(unittest.TestCase):
     def test_every_shipped_template_is_recognized(self) -> None:
         for template in REPO.glob("docs/*/*-template*.md"):
             self.assertTrue(govern_check.is_template(template.name), template.name)
+
+    def test_every_persona_has_subagent_settings(self) -> None:
+        for path in (REPO / ".agents/agents").glob("*.md"):
+            text = path.read_text(encoding="utf-8")
+            if path.stem in ("README", "orchestrator"):  # not subagents
+                self.assertFalse(text.startswith("---"), path.name)
+                continue
+            self.assertTrue(text.startswith("---\n"), path.name)
+            front = dict(line.split(": ", 1) for line in text.split("---\n")[1].splitlines())  # has camelCase keys
+            self.assertEqual(front["name"], path.stem)
+            self.assertLessEqual({"description", "model", "effort"}, set(front), path.name)
+            expected_model = {"most-capable": "opus", "standard": "sonnet"}[front["model-class"]]
+            self.assertEqual(front["model"], expected_model, path.name)
+            if path.stem == "independent-reviewer":
+                self.assertEqual(front["tools"], "Read, Grep, Glob")
 
 
 if __name__ == "__main__":

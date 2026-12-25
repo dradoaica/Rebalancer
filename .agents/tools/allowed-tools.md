@@ -30,17 +30,25 @@ Constraints:
 - **Read-only diagnostics** (allowed): tests, lint, format check, build analysis, `git status`, `git diff`, dependency
   tree inspection, and the governance checker `python3 -I scripts/govern_check.py`
   (`.agents/rules/02-governance-checks.md`).
+- **Read-only remote queries** (allowed): `git fetch`, `git ls-remote`, and listing or viewing MRs/PRs, issues, and CI
+  results (e.g., `gh pr list`), with access the human already configured. Never use that access to approve or merge.
 - **Local git writes** (allowed, within the task's scope): create a local branch, `git worktree add`, stage, and commit
   on a branch that is not shared. Under concurrency only the orchestrator commits
   (`.agents/rules/01-execution-isolation.md`). Deleting a branch, removing a worktree, or rewriting history (rebase,
   amend, reset) of commits that hold someone else's work requires explicit human confirmation.
-- **Side effect commands** (requires explicit human approval): deploy, publish, push to shared remotes, infrastructure
-  changes, secret rotation, anything affecting non-local systems.
+- **Side effect commands** (requires explicit human approval): deploy, publish, push to shared remotes, open or
+  comment on an MR/PR or issue, infrastructure changes, secret rotation, anything affecting non-local systems.
 
 Constraints:
 
 - No destructive commands (`rm -rf`, disk wipes, etc.) unless explicitly requested and confirmed.
 - No force-push unless explicitly requested.
+
+### Subagents
+
+- **Start the independent reviewer** (allowed): it is read-only and part of the pre-MR gate.
+- **Dispatch other subagents** (allowed after the human approves the task decomposition plan):
+  `.agents/commands/cmd-dispatch-subagent.md`.
 
 ### Network / web
 

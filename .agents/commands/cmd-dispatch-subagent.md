@@ -22,21 +22,23 @@ be validated and integrated without guessing.
 ## Steps (mandatory)
 
 1. Pick the persona from `.agents/agents/` that owns the deliverable (`.agents/protocols/governance-artifacts.md` →
-   Artifact ownership).
-2. Pick the model class from `.agents/protocols/multi-agent-orchestration.md` → Model assignment. If that class is not
-   available, stop and ask the human; do not downgrade silently.
+   Artifact ownership). In Claude Code, start the subagent of the same name (loaded through `.claude/agents`); its model
+   and effort are defaults, so override them when the tier needs more.
+2. Pick the model class and effort from `.agents/protocols/multi-agent-orchestration.md` → Model assignment. If either
+   is not available, stop and ask the human; do not downgrade silently.
 3. Create the subagent's worktree and branch (`.agents/rules/01-execution-isolation.md`), e.g.,
    `git worktree add ../wt-<task> -b agent/<task>`.
 4. Fill in every field of the dispatch spec below. Write "None" rather than leaving a field out.
 5. Send the spec as the subagent's whole task. Do not forward the conversation history.
-6. On return, validate the handoff against the spec's acceptance criteria and run `python3 -I scripts/govern_check.py`
-   in the subagent's worktree. Mark the handoff `Validated` only when both pass.
+6. On return, compare `git status` in the subagent's worktree with the files its handoff lists, validate the handoff
+   against the spec's acceptance criteria, and run `python3 -I scripts/govern_check.py` in that worktree. Mark the
+   handoff `Validated` only when all pass, then commit its changes on its branch.
 
 ```markdown
 ### Dispatch spec
 
 - **Persona:** `[e.g., systems-architect]` – read `.agents/agents/<persona>.md` in full first
-- **Model:** `[model and class, e.g., claude-opus (most capable)]`
+- **Model:** `[model, class, and effort, e.g., claude-opus (most capable), high]`
 - **Tier:** `[1–4]` – `[one-line rationale]`
 - **Deliverable:** `[one cohesive result and the files it may touch]`
 - **Acceptance criteria:**
@@ -58,8 +60,8 @@ be validated and integrated without guessing.
 
 ## Acceptance criteria
 
-- Every field of the dispatch spec is filled in, and the model class meets the Model assignment table.
-- The subagent changed only the files named in **Deliverable**, on its own branch, without commits to shared branches.
+- Every field of the dispatch spec is filled in, and the model class and effort meet the Model assignment table.
+- The subagent changed only the files named in **Deliverable**, in its own worktree, and committed nothing.
 - The handoff is marked `Validated` only after its acceptance criteria and the governance check passed.
 
 ## Safety constraints

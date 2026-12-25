@@ -30,7 +30,8 @@ Copy the front matter from `user-story-template.md` and keep every key.
 ## Statuses (meaning)
 
 - **Draft**: being written/refined; not ready to commit to.
-- **Ready**: Definition of Ready met; can be pulled into an iteration.
+- **Ready**: Definition of Ready met, including every ADR in `depends-on` being `Accepted`; can be
+  pulled into an iteration.
 - **In progress**: being implemented.
 - **Done**: acceptance criteria met; release/change record linked if applicable.
 - **Canceled**: intentionally not doing; keep rationale.

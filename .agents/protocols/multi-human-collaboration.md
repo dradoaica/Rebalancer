@@ -53,8 +53,28 @@ to it instead of creating a parallel artifact.
   that merges the artifact into the shared trunk.
 - Teams **should** enforce this with path-scoped required reviewers where the platform supports it (e.g.,
   `CODEOWNERS` on GitHub/GitLab, required reviewers by path on Azure DevOps); otherwise the reviewer verifies it.
+- `approved-by` names a human's handle: never a placeholder (`TBD`), a bot account, or a model.
 - Agents never fill in `approved-by` on their own initiative; they may only record a human's explicit, in-session
   approval, naming that human. They report binding statuses that lack it.
+
+### Agent identity
+
+An approval is evidence only if it cannot have come from the agent.
+
+- The account that opens an agent-produced MR/PR **MUST NOT** belong to the human who will approve it, except under the
+  solo-maintainer fallback below. Give agents their own account (a machine user or app) that can push branches and open
+  MRs/PRs but cannot approve, merge, or bypass branch protection.
+- Until that account exists, an agent signed in as the approver prepares the branch and the MR/PR description, then
+  tells the human which rule stops it from opening the MR/PR.
+
+**Solo maintainer.** When one human is the only possible approver:
+
+- **Preferred:** use the agent account above. The maintainer then approves and merges as usual; this also works on
+  platforms that do not let authors approve their own MR/PR (e.g., GitHub).
+- **Fallback, without an agent account:** the agent may open the MR/PR from the maintainer's account once the maintainer
+  approves that action. The description **MUST** say `Approval: solo maintainer, no separate agent account`. The
+  maintainer reviews the diff, sets `approved-by`, and merges **personally**; that merge replaces the MR/PR approval as
+  evidence. This is weaker, because the platform cannot show who acted, so it ends when a second approver joins.
 
 ## Claim work early
 
@@ -78,7 +98,7 @@ of 8 (`.agents/rules/02-governance-checks.md`). Do the rest by hand.
 | 5 | Stale premises        | A `Proposed`/`Ready`/`In progress` artifact depends on a `Rejected`/`Deprecated`/`Superseded` one |
 | 6 | Status conflicts      | Branches applied different status transitions to the same artifact                                |
 | 7 | Ownership conflicts   | One story is claimed or `In progress` under different owners                                      |
-| 8 | Approval evidence     | A binding status lacks `approved-by`, or it does not match the MR/PR approver                     |
+| 8 | Approval evidence     | A binding status lacks `approved-by`, or it does not match the MR/PR approver (solo: the merger)  |
 
 Report each finding with file paths, check number, and resolution options (supersede, reject, merge and cancel the
 other with a link, renumber, fix references).

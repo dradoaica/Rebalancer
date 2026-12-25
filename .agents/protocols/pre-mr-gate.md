@@ -26,10 +26,13 @@ The agent that wrote a change cannot be the one to find what it wrongly believes
 the first time, can.
 
 1. **Isolate the reviewer.** Start a separate agent under `.agents/agents/independent-reviewer.md`, with its model
-   class from `.agents/protocols/multi-agent-orchestration.md` → Model assignment. If the tool cannot start one, the
-   human opens a new session with no history. Reviewing in the same session does not count. The author changes nothing
-   while the reviewer runs, or the reviewer gets its own worktree (`.agents/rules/01-execution-isolation.md`).
-2. **Brief it with evidence only.** Give it the diff or artifact, the governing artifacts, and the acceptance criteria.
+   class and effort from `.agents/protocols/multi-agent-orchestration.md` → Model assignment. If the author ran on the
+   reviewer's default model, override it with another model of the required class when one is available. If the tool
+   cannot start a reviewer, the human opens a new session with no history. Reviewing in the same session does not
+   count. The author changes nothing while the reviewer runs, or the reviewer gets its own worktree
+   (`.agents/rules/01-execution-isolation.md`).
+2. **Brief it with evidence only.** Give it the diff or artifact, the governing artifacts, the acceptance criteria,
+   and the raw test and checker output (a read-only reviewer cannot run commands).
    Do not give it the conversation, the author's reasoning, or a summary of why the change is right.
 3. **Handle findings.** The author fixes a finding or records why it disagrees, then the reviewer re-checks. Stop after
    **2** re-checks. The author does not close a finding it disputes: the finding stays open for the human.
@@ -38,7 +41,7 @@ the first time, can.
 ```markdown
 ### Independent review
 
-- **Reviewer:** `[model and class]`, `[subagent / new session]`
+- **Reviewer:** `[model, class, and effort; "same model as the author" if so]`, `[subagent / new session]`
 - **Given:** `[paths and identifiers]`
 - **Re-checks:** `[0–2]`
 - **Fixed:** `[findings the author fixed]`, or None

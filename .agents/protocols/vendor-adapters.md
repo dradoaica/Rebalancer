@@ -32,6 +32,12 @@ model selection), never contradictory governance.
 - **Otherwise**, make reading `.agents/AGENTS.md` the explicit first step of every task.
 - **Never copy** its content into an adapter; copies drift.
 - Add every new adapter to the table above.
+- **Personas:** `.agents/agents/` stays the only copy. Claude Code loads it through the relative symlink
+  `.claude/agents` → `../.agents/agents`; settings live in each persona's front matter (`.agents/agents/README.md` →
+  Front matter). Do not set `isolation: worktree` there: it starts from the default branch, while the dispatch spec
+  names the worktree and base. Do not symlink it for a tool with another format or other model values (e.g., Codex uses
+  TOML, OpenCode `provider/model`). There, and where symlinks are unavailable (e.g., Windows without `core.symlinks`),
+  the agent reads the persona file named in the dispatch spec, and the model is set from `model-class`.
 - **Skills:** `.agents/skills/` stays the only copy. If the tool does not scan `.agents/skills/`, expose it with a
   relative symlink from the tool's project skills directory (e.g., `.claude/skills` → `../.agents/skills`), never a
   copy. Record the tool in `.agents/skills/README.md` → Skill discovery.

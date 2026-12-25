@@ -22,7 +22,8 @@ MIN_PYTHON = (3, 13)
 
 NOT_CHECKED = (
     "tier correctness, duplicate artifacts by meaning, status and ownership conflicts across branches, "
-    "approved-by vs the MR/PR approver, content quality"
+    "approved-by vs the MR/PR approver, whether approved-by names a human and not an agent, missing owner or "
+    "superseded-by, content quality"
 )
 
 KEBAB = r"[a-z0-9]+(?:-[a-z0-9]+)*"
@@ -30,8 +31,10 @@ KEY_RE = re.compile(r"[a-z][a-z0-9-]*")
 ID_RE = re.compile(rf"\b(?:ADR|US|CR|PRB|TM)-\d{{4}}\b|\bSDP-{KEBAB}\b")
 BACKTICK_RE = re.compile(r"`([^`]+)`")
 PLACEHOLDERS = ("…", "...", "{", "}", "*", "<", ">", "NNNN", "YYYY", "://")
-TEMPLATE_RE = re.compile(r"[a-z][a-z-]*-template(?:-[a-z-]+)?\.md")  # e.g., adr-template-bare.md; no artifact name matches
+# e.g., adr-template-bare.md; no artifact name matches
+TEMPLATE_RE = re.compile(r"[a-z][a-z-]*-template(?:-[a-z-]+)?\.md")
 PLACEHOLDER_RE = re.compile(r"\{[^}]*\}")
+UNFILLED_SOURCE_RE = re.compile(r"\{[^}]*\}|…|<!--")  # how the templates mark a Sources line to fill in
 
 
 @dataclass(frozen=True)
@@ -62,6 +65,16 @@ KINDS = (
 # Reconciliation check 5 (.agents/protocols/multi-human-collaboration.md).
 STALE_DEPENDENT = frozenset({"Proposed", "Ready", "In progress"})
 STALE_DEPENDENCY = frozenset({"Rejected", "Deprecated", "Superseded"})
+
+# Definition of Ready (.agents/concepts/agile.md): a story past Draft needs its decision records Accepted.
+DECISION_NOT_ACCEPTED = frozenset({"Proposed", "Rejected"})
+
+# Not a human's handle (.agents/protocols/multi-human-collaboration.md → Approval evidence).
+PLACEHOLDER_APPROVER_RE = re.compile(r"(?:tbd|tbc|todo|n/?a|none|unknown|pending|\W*|\{.*\}|<.*>|.*\[bot\])",
+                                     re.IGNORECASE)
+
+# Accepted before ADR templates had a Sources section (1.1.7); immutable, so it cannot gain one.
+SOURCES_EXEMPT = frozenset({"docs/adrs/0000-use-markdown-architectural-decision-records.md"})
 
 # .agents/AGENTS.md → Immutable audit trail.
 IMMUTABLE_FOLDERS = ("adrs", "change-records")
@@ -111,7 +124,7 @@ def split_comment(line: str) -> tuple[str, str]:
         if char == '"':
             in_quote = not in_quote
         elif char == "#" and not in_quote and (i == 0 or line[i - 1].isspace()):
-            return line[:i], line[i + 1 :].strip()
+            return line[:i], line[i + 1:].strip()
     return line, ""
 
 
@@ -291,14 +304,19 @@ def check_schema(artifact: Artifact, schema: Schema) -> list[Finding]:
 def check_name(artifact: Artifact) -> list[Finding]:
     """GOV-03: the file name follows the folder's naming scheme and matches `id`."""
     name = PurePosixPath(artifact.path).name
+    folder = f"docs/{artifact.kind.folder}"
+    if PurePosixPath(artifact.path).parent.as_posix() != folder:
+        return [Finding(artifact.path, 1, "GOV-03", f"artifacts live directly in {folder}/, not in a subfolder")]
     match = artifact.kind.name_re.fullmatch(name)
     if not match:
-        return [Finding(artifact.path, 1, "GOV-03", f"file name does not follow the docs/{artifact.kind.folder} naming")]
+        return [
+            Finding(artifact.path, 1, "GOV-03", f"file name does not follow the docs/{artifact.kind.folder} naming")]
     expected = artifact.kind.id_prefix + match.group(1)
     if artifact.id is not None and artifact.id != expected:
         return [
             Finding(
-                artifact.path, artifact.line("id"), "GOV-03", f"id '{artifact.id}' does not match the file name ({expected})"
+                artifact.path, artifact.line("id"), "GOV-03",
+                f"id '{artifact.id}' does not match the file name ({expected})"
             )
         ]
     return []
@@ -314,7 +332,8 @@ def check_duplicate_ids(artifacts: list[Artifact]) -> list[Finding]:
     for ident, group in by_id.items():
         for artifact in group if len(group) > 1 else ():
             others = ", ".join(other.path for other in group if other is not artifact)
-            findings.append(Finding(artifact.path, artifact.line("id"), "GOV-04", f"id '{ident}' is also used by {others}"))
+            findings.append(
+                Finding(artifact.path, artifact.line("id"), "GOV-04", f"id '{ident}' is also used by {others}"))
     return findings
 
 
@@ -329,15 +348,20 @@ def check_references(artifact: Artifact, known: set[str]) -> list[Finding]:
 
 
 def check_sources(artifact: Artifact, by_path: dict[str, Artifact], root: Path) -> list[Finding]:
-    """GOV-06: cited paths exist, and Sources cites no governance artifact missing from `depends-on`."""
+    """GOV-06: Sources is filled in, its paths exist, and it cites no governance artifact missing from `depends-on`."""
     findings, cited = [], {}
-    for number, text in section(artifact.body, "## Sources"):
+    sources = section(artifact.body, "## Sources")
+    required = artifact.status not in STALE_DEPENDENCY and artifact.path not in SOURCES_EXEMPT
+    if required and not any(text.strip() and not UNFILLED_SOURCE_RE.search(text) for _, text in sources):
+        findings.append(Finding(artifact.path, 1, "GOV-06", "'## Sources' is missing, empty, or only template text"))
+    for number, text in sources:
         for span in BACKTICK_RE.findall(text):
             target = span.split("#", 1)[0].strip()
             if not is_repo_path(target):
                 continue
             if ".." in PurePosixPath(target).parts:
-                findings.append(Finding(artifact.path, number, "GOV-06", f"cited path '{target}' leaves the repository"))
+                findings.append(
+                    Finding(artifact.path, number, "GOV-06", f"cited path '{target}' leaves the repository"))
             elif not (root / target).exists():
                 findings.append(Finding(artifact.path, number, "GOV-06", f"cited path '{target}' does not exist"))
             elif target in by_path and by_path[target].id:
@@ -355,7 +379,10 @@ def check_sources(artifact: Artifact, by_path: dict[str, Artifact], root: Path) 
 
 def check_approval(artifact: Artifact) -> list[Finding]:
     """GOV-07 (reconciliation check 8, front-matter half)."""
-    if artifact.status in artifact.kind.approved and not artifact.ids("approved-by"):
+    if artifact.status not in artifact.kind.approved:
+        return []
+    approvers = artifact.ids("approved-by")
+    if not approvers:
         return [
             Finding(
                 artifact.path,
@@ -364,7 +391,12 @@ def check_approval(artifact: Artifact) -> list[Finding]:
                 f"status '{artifact.status}' requires a human in 'approved-by'",
             )
         ]
-    return []
+    return [
+        Finding(artifact.path, artifact.line("approved-by"), "GOV-07",
+                f"'{name}' in 'approved-by' is not a human's handle")
+        for name in approvers
+        if PLACEHOLDER_APPROVER_RE.fullmatch(name.strip())
+    ]
 
 
 def check_stale(artifact: Artifact, by_id: dict[str, Artifact]) -> list[Finding]:
@@ -372,9 +404,29 @@ def check_stale(artifact: Artifact, by_id: dict[str, Artifact]) -> list[Finding]
     if artifact.status not in STALE_DEPENDENT:
         return []
     return [
-        Finding(artifact.path, artifact.line("depends-on"), "GOV-08", f"depends on {ident}, which is {by_id[ident].status}")
+        Finding(artifact.path, artifact.line("depends-on"), "GOV-08",
+                f"depends on {ident}, which is {by_id[ident].status}")
         for ident in artifact.ids("depends-on")
         if ident in by_id and by_id[ident].status in STALE_DEPENDENCY
+    ]
+
+
+def check_story_decisions(artifact: Artifact, by_id: dict[str, Artifact]) -> list[Finding]:
+    """GOV-12: a story past Draft does not depend on an ADR that is not Accepted."""
+    if artifact.kind.folder != "user-stories" or artifact.status not in artifact.kind.approved:
+        return []
+    return [
+        Finding(
+            artifact.path,
+            artifact.line("depends-on"),
+            "GOV-12",
+            f"status '{artifact.status}' requires {ident} to be Accepted; it is {by_id[ident].status}",
+        )
+        for ident in artifact.ids("depends-on")
+        if ident in by_id
+           and by_id[ident].kind.folder == "adrs"
+           and by_id[ident].status in DECISION_NOT_ACCEPTED
+           and not (artifact.status in STALE_DEPENDENT and by_id[ident].status in STALE_DEPENDENCY)  # GOV-08 reports it
     ]
 
 
@@ -391,7 +443,8 @@ def check_unique_decisions(artifacts: list[Artifact]) -> list[Finding]:
             for artifact in group if len(group) > 1 else ():
                 others = ", ".join(other.id or other.path for other in group if other is not artifact)
                 findings.append(
-                    Finding(artifact.path, artifact.line(key), "GOV-09", f"'{key}' \"{value}\" is also Accepted in {others}")
+                    Finding(artifact.path, artifact.line(key), "GOV-09",
+                            f"'{key}' \"{value}\" is also Accepted in {others}")
                 )
     return findings
 
@@ -500,7 +553,7 @@ def read_provenance(readme: Path) -> list[ProvenanceRow]:
     if start is None:
         return []
     table = []
-    for number, text in enumerate(lines[start + 1 :], start=start + 2):
+    for number, text in enumerate(lines[start + 1:], start=start + 2):
         if text.startswith("|"):
             table.append((number, [cell.strip() for cell in text.strip().strip("|").split("|")]))
         elif table:
@@ -508,7 +561,10 @@ def read_provenance(readme: Path) -> list[ProvenanceRow]:
     if not table:
         return []
     header = [cell.lower() for cell in table[0][1]]
-    columns = {name: next((i for i, cell in enumerate(header) if cell.startswith(name)), None) for name in PROVENANCE_COLUMNS}
+    columns = {
+        name: next((i for i, cell in enumerate(header) if cell.startswith(name)), None)
+        for name in PROVENANCE_COLUMNS
+    }
     rows = []
     for number, cells in table[1:]:
         if all(re.fullmatch(r"[-: ]*", cell) for cell in cells):
@@ -524,7 +580,9 @@ def check_skills(root: Path) -> list[Finding]:
     if not skills_dir.is_dir():
         return []
     skills = sorted(
-        path.name for path in skills_dir.iterdir() if path.is_dir() and not path.is_symlink() and (path / "SKILL.md").is_file()
+        path.name
+        for path in skills_dir.iterdir()
+        if path.is_dir() and not path.is_symlink() and (path / "SKILL.md").is_file()
     )
     readme = skills_dir / "README.md"
     readme_rel = ".agents/skills/README.md"
@@ -576,7 +634,7 @@ def run_checks(root: Path, base: str | None = None) -> tuple[list[Finding], int]
         if not folder.is_dir():
             continue
         candidates = [
-            path for path in sorted(folder.glob("*.md")) if path.name != "README.md" and not is_template(path.name)
+            path for path in sorted(folder.rglob("*.md")) if path.name != "README.md" and not is_template(path.name)
         ]
         try:
             schema = load_schema(folder)
@@ -612,6 +670,7 @@ def run_checks(root: Path, base: str | None = None) -> tuple[list[Finding], int]
         findings += check_sources(artifact, by_path, root)
         findings += check_approval(artifact)
         findings += check_stale(artifact, by_id)
+        findings += check_story_decisions(artifact, by_id)
     findings += check_skills(root)
     if base is not None:
         findings += check_immutable(root, base)

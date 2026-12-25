@@ -37,19 +37,21 @@ guess.
 | GOV-00 | Front matter or a template cannot be parsed, or a file is not UTF-8                                                                                                                                                                                | Each folder README → Metadata                      |
 | GOV-01 | Front matter present, with every template key in the template's shape (single value or list)                                                                                                                                                       | Each folder README → Metadata ("keep every key")   |
 | GOV-02 | `status` is one of the template's allowed values                                                                                                                                                                                                   | Each folder README → Statuses                      |
-| GOV-03 | The file name follows the folder's naming scheme and matches `id`                                                                                                                                                                                  | Each folder README → Naming                        |
+| GOV-03 | The file is directly in its artifact folder, and its name follows the folder's naming scheme and matches `id`                                                                                                                                      | Each folder README → Naming                        |
 | GOV-04 | No two artifacts share an `id`                                                                                                                                                                                                                     | Reconciliation check 1                             |
 | GOV-05 | Every identifier in `depends-on`, `supersedes`, and `superseded-by` exists                                                                                                                                                                         | Reconciliation check 4                             |
-| GOV-06 | Every repository path cited in `Sources` exists; `Sources` cites no artifact missing from `depends-on`                                                                                                                                             | `.agents/AGENTS.md` → Required traceability format |
-| GOV-07 | A binding status, or any status that can only follow it, has a non-empty `approved-by`                                                                                                                                                             | Reconciliation check 8 (front-matter half)         |
+| GOV-06 | `Sources` is filled in (exempt: `Rejected`, `Deprecated`, or `Superseded` records, and ADR-0000, which predates it); every repository path it cites exists; it cites no artifact missing from `depends-on`                                         | `.agents/AGENTS.md` → Required traceability format |
+| GOV-07 | A binding status, or any status that can only follow it, has a non-empty `approved-by` with no placeholder (e.g., `TBD`) or `[bot]` account                                                                                                        | Reconciliation check 8; Approval evidence          |
 | GOV-08 | A `Proposed`, `Ready`, or `In progress` artifact does not depend on a `Rejected`/`Deprecated`/`Superseded` one                                                                                                                                     | Reconciliation check 5                             |
 | GOV-09 | At most one `Accepted` ADR per `decides` value, and one `Accepted` threat model per `scope` value                                                                                                                                                  | Reconciliation check 3 (exact-match half)          |
 | GOV-10 | With `--base`: an approved ADR or change record changed only `status`, `date`, `approved-by`, `superseded-by` (a change record's Post-implementation section may only grow: its earlier lines stay, in order; template placeholders may be filled) | `.agents/AGENTS.md` → Immutable audit trail        |
 | GOV-11 | Every skill in `.agents/skills/` has a provenance row with source, version, license, and date; an unlicensed skill is printed as a note, not a finding                                                                                             | `.agents/rules/10-imported-assets.md`              |
+| GOV-12 | A `Ready`, `In progress`, or `Done` story does not depend on a `Proposed` or `Rejected` ADR (GOV-08 reports `Rejected` for the first two)                                                                                                          | `.agents/concepts/agile.md` → Definition of Ready  |
 
 **Not checked (human review):** tier correctness, duplicate artifacts by meaning (reconciliation 2), status and
-ownership conflicts across branches (6, 7), whether `approved-by` matches the MR/PR approver (second half of 8), and
-content quality.
+ownership conflicts across branches (6, 7), whether `approved-by` matches the MR/PR approver (second half of 8),
+whether it names a human and not an agent, a missing `owner` or `superseded-by`, and content quality. A story that does
+not list its ADR in `depends-on` also passes GOV-12: the reviewer checks that the list is complete.
 
 ## Rationale
 
@@ -83,8 +85,9 @@ its numbering.
   `N/A` by a human.
 - Changes to `scripts/govern_check.py` or `scripts/tests/` arrive in their own MR/PR, with
   `python3 -I -m unittest discover -s scripts/tests` passing.
-- CI may run the checker and be made required through branch protection; adding CI actions is a dependency change
-  with its own review.
+- On GitHub, `.github/workflows/govern-check.yml` runs the tests and the checker. It blocks a merge only if branch
+  protection makes it a required check. Its actions are pinned by commit; adding or updating one is a dependency change
+  with its own review. On other platforms, call the same script.
 - All governance rules are human-verified at the review boundary (see `.agents/AGENTS.md` → Governance Guardrails).
 
 ## Sources

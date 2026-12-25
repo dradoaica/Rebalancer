@@ -9,8 +9,10 @@ subagents). Covers where each agent does its work and who may write to git.
 
 - Each agent **MUST** work in its **own git worktree on its own branch**. Agents **MUST NOT** share a working tree, so
   one agent's uncommitted changes can never disrupt another's.
-- Only the **orchestrator MUST** commit and merge locally ("git monopoly"). Subagents produce changes on their isolated
-  branches and hand them off; they **MUST NOT** merge into a shared or integration branch.
+- Only the **orchestrator MUST** commit and merge locally ("git monopoly"). Subagents leave their changes uncommitted in
+  their own worktree and list every changed file in the handoff; they **MUST NOT** commit or merge. The orchestrator
+  commits those changes on the subagent's branch.
+- A subagent's worktree **MUST NOT** be removed until its changes are committed or a human confirms discarding them.
 - The orchestrator **MUST** integrate subagent branches only after resolving contradictions between their outputs (see
   `.agents/protocols/multi-agent-orchestration.md` → Orchestrator responsibilities) and **MUST NOT** silently merge
   conflicting outputs.
