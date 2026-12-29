@@ -41,6 +41,12 @@ public sealed class AbortedStateTests
         using var wait = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         var waited = await client.WaitForAssignmentAsync(wait.Token).WaitAsync(TimeSpan.FromSeconds(5));
         Assert.Equal(ClientState.Aborted, waited.ClientState);
+
+        // a new client is needed, and the message says so
+        var refused = await Assert.ThrowsAsync<RebalancerException>(() =>
+            client.StartAsync("group", new ClientOptions())
+        );
+        Assert.Contains("create a new client", refused.Message);
         // BlockAsync returns for an aborted client instead of waiting forever
         await client.BlockAsync(CancellationToken.None, TimeSpan.FromSeconds(1)).WaitAsync(TimeSpan.FromSeconds(5));
     }

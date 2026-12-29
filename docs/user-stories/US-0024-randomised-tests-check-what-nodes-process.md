@@ -145,3 +145,10 @@ connection strings.
 an explicit window, not with the monitor's overlap list: the resumed coordinator starts, after its resume, the share it
 granted itself before the pause, which criterion 5's rule records as an overlap although ADR-0021 accepts it. Decided by
 dradoaica on 2026-10-25: keep the explicit check; the monitor rule stays as specified.
+
+## Note (2026-12-29)
+
+Since 7.1 that scenario is named `CoordinatorStalledAfterGranting_StartsNothingAfterResume` and checks the monitor's
+overlap list as well as the explicit window: a node without contact with its store gives its grant up (ADR-0049), so it
+no longer starts that share after its resume. Decided by dradoaica on 2026-12-29; this replaces the decision of
+2026-10-25 for this scenario. The monitor rule stays as specified.

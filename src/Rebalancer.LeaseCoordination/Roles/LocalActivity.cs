@@ -4,6 +4,7 @@ using Rebalancer.LeaseCoordination.Clients;
 using Rebalancer.LeaseCoordination.Store;
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Threading.Tasks;
 
 namespace Rebalancer.LeaseCoordination.Roles;
@@ -24,10 +25,10 @@ internal sealed class LocalActivity
     /// <summary>True from a grant (with or without resources) until the next stop.</summary>
     public bool IsAssigned => store.GetResources().AssignmentStatus != AssignmentStatus.AssignmentInProgress;
 
-    /// <summary>Runs the stop handlers, then reports the assignment pending. A handler's exception propagates.</summary>
+    /// <summary>For the roles: runs the stop handlers, then reports the assignment pending. A handler's exception propagates.</summary>
     public void Stop(OnChangeActions onChangeActions)
     {
-        InvokeStopHandlers(onChangeActions);
+        store.Contact.RunHandlers(() => InvokeStopHandlers(onChangeActions));
         MarkPending();
     }
 
@@ -40,6 +41,18 @@ internal sealed class LocalActivity
         }
     }
 
+    /// <summary>For the roles: runs the start handlers. A handler's exception propagates.</summary>
+    public void Start(OnChangeActions onChangeActions, List<string> resources) =>
+        store.Contact.RunHandlers(() =>
+            {
+                foreach (var onStartAction in onChangeActions.OnStartActions)
+                {
+                    onStartAction.Invoke(resources);
+                }
+            }
+        );
+
+    /// <summary>For the client loop, which also stops the handlers after contact with the store was lost (ADR-0049).</summary>
     public void InvokeStopHandlers(OnChangeActions onChangeActions)
     {
         foreach (var onStopAction in onChangeActions.OnStopActions)
@@ -64,20 +77,28 @@ internal sealed class LocalActivity
         IClientService clientService,
         IRebalancerLogger logger,
         Guid clientId,
-        string resourceGroup,
+        ClientEvent clientEvent,
         OnChangeActions onChangeActions
     )
     {
         try
         {
-            return (await clientService.KeepAliveAsync(clientId), false);
+            return (await KeepAliveAsync(clientService, clientId, clientEvent), false);
         }
         catch (ClientNotFoundException)
         {
             logger.Warn(clientId.ToString(), "Client record expired: stopping local activity and registering again");
             StopIfAssigned(onChangeActions);
-            await clientService.CreateClientAsync(resourceGroup, clientId);
-            return (await clientService.KeepAliveAsync(clientId), true);
+            await clientService.CreateClientAsync(clientEvent.ResourceGroup, clientId);
+            return (await KeepAliveAsync(clientService, clientId, clientEvent), true);
         }
+    }
+
+    private async Task<Client> KeepAliveAsync(IClientService clientService, Guid clientId, ClientEvent clientEvent)
+    {
+        var startedAt = Stopwatch.GetTimestamp();
+        var self = await clientService.KeepAliveAsync(clientId);
+        store.Contact.Confirm(startedAt, clientEvent.KeepAliveExpiryPeriod);
+        return self;
     }
 }

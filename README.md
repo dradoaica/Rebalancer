@@ -20,11 +20,11 @@ a group of participating nodes.
 
 ### Balancing assignment of multiple resources over multiples nodes
 
-![](https://raw.githubusercontent.com/dradoaica/Rebalancer/main/wiki/images/RebalancerMultipleNodesMultipleResources.png)
+![](https://raw.githubusercontent.com/dradoaica/Rebalancer/main/docs/images/RebalancerMultipleNodesMultipleResources.png)
 
 ### Consuming from a single resource with backup nodes in case of failure
 
-![](https://raw.githubusercontent.com/dradoaica/Rebalancer/main/wiki/images/RebalancerBackupNodes.png)
+![](https://raw.githubusercontent.com/dradoaica/Rebalancer/main/docs/images/RebalancerBackupNodes.png)
 
 ## Concepts
 
@@ -86,6 +86,10 @@ Other languages would need their own implementation of the protocol.
 - [Architecture overview](docs/architecture/rebalancer-overview.md) — component diagram
 - [Architectural decision records](docs/adrs/) — `docs/adrs/`
 - [User stories](docs/user-stories/) — `docs/user-stories/`
+- [Release notes 7.1.0](docs/release-notes/7.1.0.md) — safety fixes: a node cut off from SQL Server, PostgreSQL or Redis
+  stops before the others take over; in ZooKeeper's global-barrier mode no resource is processed twice when a node joins
+  while another starts (**upgrade every node**); a client can be started again after a failed start; four unused members
+  deprecated
 - [Release notes 7.0.1](docs/release-notes/7.0.1.md) — dependency updates on the .NET 10 line; no API, behavior or
   data change
 - [Release notes 7.0.0](docs/release-notes/7.0.0.md) and [migration guide](docs/release-notes/migrating-to-7.0.md) —
@@ -236,6 +240,10 @@ this for you.
   [`src/Rebalancer.ZooKeeper/README.md`](src/Rebalancer.ZooKeeper/README.md). A client stops its handlers as soon as
   it loses its connection and restarts them if its session survives, so stop handlers must finish within about a third
   of the session timeout ([ADR-0028](docs/adrs/0028-zookeeper-client-stops-handlers-when-disconnected.md)).
+- **SQL Server, PostgreSQL, Redis:** since 7.1 a node stops its handlers when two thirds of the lease expiry have passed
+  without contact with the store, so `OnAborted` and stop handlers together must finish within about a third of the
+  lease expiry; keep start handlers short too, and the heartbeat no longer than the expiry
+  ([ADR-0049](docs/adrs/0049-lease-based-node-stops-its-handlers-when-it-loses-the-store.md)).
 - **All backends:** keep the lease expiry (ZooKeeper: the session timeout) well above the longest pause a node can
   have (GC, VM freeze); a resumed node, coordinator or follower, stops at its first tick, but its handlers may run
   briefly before that ([ADR-0019](docs/adrs/0019-stop-unresponsive-followers-holding-reassigned-resources.md),
@@ -253,7 +261,7 @@ this for you.
   **skip** if unavailable; every Redis test runs on both Redis and Valkey): assignment safety, paused follower, a
   coordinator stalled anywhere, at its barrier or right after granting, a follower recovering from a store error and a
   clean stop raising `OnUnassignment` and reporting `Stopped` (`*PausedNodeTests`), nodes coming and going over a slow,
-  lossy link (`*NetworkFaultTests`), an assignment delay longer than the keep-alive expiry (`*AssignmentDelayTests`),
+  lossy link and a node cut off from its store (`*NetworkFaultTests`), an assignment delay longer than the keep-alive expiry (`*AssignmentDelayTests`),
   client-record expiry and the coordinator's lease guard, the SQL Server and PostgreSQL least-privilege roles, a
   PostgreSQL node stalled holding a row lock and objects shadowing the `rbr` schema, the Redis per-group key move and
   ACL user, telemetry, the health check with real clients, the aborted state, the RabbitMQ example's order guard

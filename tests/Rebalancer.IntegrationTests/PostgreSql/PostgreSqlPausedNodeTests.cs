@@ -11,8 +11,8 @@ namespace Rebalancer.IntegrationTests.PostgreSql;
 public sealed class PostgreSqlPausedNodeTests
 {
     [SkippableFact]
-    public Task FollowerPausedPastExpiry_StopsAtFirstTickAfterResume() =>
-        RunAsync(PausedNodeScenarios.FollowerPausedPastExpiry_StopsAtFirstTickAfterResume);
+    public Task FollowerPausedPastExpiry_StopsBeforeItResumes() =>
+        RunAsync(PausedNodeScenarios.FollowerPausedPastExpiry_StopsBeforeItResumes);
 
     [SkippableFact]
     public Task CoordinatorStalledPastLeaseExpiry_GivesUpItsResourcesAfterResume() =>
@@ -23,8 +23,8 @@ public sealed class PostgreSqlPausedNodeTests
         RunAsync(PausedNodeScenarios.CoordinatorStalledAtTheBarrier_StartsNothingAfterResume);
 
     [SkippableFact]
-    public Task CoordinatorStalledAfterGranting_StopsAtFirstTickAfterResume() =>
-        RunAsync(PausedNodeScenarios.CoordinatorStalledAfterGranting_StopsAtFirstTickAfterResume);
+    public Task CoordinatorStalledAfterGranting_StartsNothingAfterResume() =>
+        RunAsync(PausedNodeScenarios.CoordinatorStalledAfterGranting_StartsNothingAfterResume);
 
     [SkippableFact]
     public Task FollowerRecoversFromAStoreError_IsAssignedAgain() =>

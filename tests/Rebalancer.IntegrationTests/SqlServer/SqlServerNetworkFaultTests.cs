@@ -52,4 +52,38 @@ public sealed class SqlServerNetworkFaultTests(ITestOutputHelper output)
             output.WriteLine
         );
     }
+
+    // ADR-0049 (PRB-0015)
+    [SkippableTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ANodeCutOffFromTheStore_StopsBeforeTheOthersTakeOver_AndRejoinsWhenHealed(bool cutTheCoordinator)
+    {
+        Skip.IfNot(DockerSupport.IsDockerAvailable(), "Docker is not available.");
+        await using var sql = new MsSqlBuilder(DockerSupport.MsSqlImage).WithPassword("Tests_pass_123!").Build();
+        await sql.StartAsync();
+        var connectionString = sql.GetConnectionString();
+        await SchemaSetup.ApplyRbrSchemaAsync(connectionString);
+        var group = "it-sql-cut-" + Guid.NewGuid().ToString("N");
+        string[] resources = ["r1", "r2", "r3", "r4", "r5", "r6",];
+        await SchemaSetup.SeedResourceGroupAsync(connectionString, group, resources, 5, 1);
+
+        await using var proxy = new TcpFaultProxy(sql.Hostname, sql.GetMappedPublicPort(1433));
+        var throughProxy = new SqlConnectionStringBuilder(connectionString)
+        {
+            DataSource = $"127.0.0.1,{proxy.Port}",
+        }.ConnectionString;
+
+        await NetworkFaultScenarios.ANodeCutOffFromTheStore_StopsBeforeTheOthersTakeOver_AndRejoinsWhenHealed(
+            group,
+            resources,
+            proxy,
+            () => new SqlServerProvider(connectionString),
+            () => new SqlServerProvider(throughProxy),
+            cutTheCoordinator,
+            TimeSpan.FromSeconds(5),
+            TimeSpan.FromSeconds(120),
+            output.WriteLine
+        );
+    }
 }

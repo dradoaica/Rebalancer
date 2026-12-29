@@ -62,6 +62,8 @@ internal static class PausableSqlServerServices
         {
             await pause.WaitWhilePausedAsync();
             await inner.CreateClientAsync(resourceGroup, clientId);
+            pause.ReadRecordAsync = async () =>
+                (await inner.GetActiveClientsAsync(resourceGroup)).Single(x => x.ClientId == clientId);
         }
 
         public async Task<List<Client>> GetActiveClientsAsync(string resourceGroup)
@@ -72,11 +74,9 @@ internal static class PausableSqlServerServices
 
         public async Task<Client> KeepAliveAsync(Guid clientId)
         {
-            var afterResume = await pause.WaitWhilePausedAsync();
+            await pause.WaitWhilePausedAsync();
             pause.ThrowIfKeepAliveFailureRequested();
-            var self = await inner.KeepAliveAsync(clientId);
-            pause.RecordKeepAlive(afterResume, self.CoordinatorStatus == CoordinatorStatus.StopActivity);
-            return self;
+            return await inner.KeepAliveAsync(clientId);
         }
 
         public async Task SetClientStatusAsync(Guid clientId, ClientStatus clientStatus)

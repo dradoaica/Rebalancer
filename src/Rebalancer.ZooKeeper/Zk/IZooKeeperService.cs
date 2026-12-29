@@ -10,7 +10,10 @@ namespace Rebalancer.ZooKeeper.Zk;
 public interface IZooKeeperService
 {
     void SessionExpired();
+
+    [Obsolete("Not used by Rebalancer; removed in 8.0 (ADR-0050).")]
     Watcher.Event.KeeperState GetKeeperState();
+
     Task<bool> StartSessionAsync(TimeSpan sessionTimeout, TimeSpan connectTimeout, CancellationToken token);
     Task CloseSessionAsync();
 
@@ -24,7 +27,9 @@ public interface IZooKeeperService
 
     Task InitializeResourceBarrierAsync(string clientsPath, string resourcesPath, string epochPath);
 
+    [Obsolete("Not used by Rebalancer; removed in 8.0 (ADR-0050).")]
     Task DeleteClientAsync(string clientPath);
+
     Task<string> CreateClientAsync();
     Task EnsurePathAsync(string znodePath, byte[]? bytesToSet = null);
     Task<int> IncrementAndWatchEpochAsync(int currentEpoch, Watcher watcher);
@@ -39,7 +44,10 @@ public interface IZooKeeperService
     Task RemoveResourceBarrierAsync(string resourcePath);
     Task TryPutResourceBarrierAsync(string resourcePath, CancellationToken waitToken, IRebalancerLogger logger);
     Task<List<string>> GetStoppedAsync();
+
+    [Obsolete("Not used by Rebalancer; removed in 8.0 (ADR-0050).")]
     Task<int> WatchEpochAsync(Watcher watcher);
+
     Task<StatusZnode> WatchStatusAsync(Watcher watcher);
     Task WatchResourcesChildrenAsync(Watcher watcher);
     Task<int> WatchResourcesDataAsync(Watcher watcher);

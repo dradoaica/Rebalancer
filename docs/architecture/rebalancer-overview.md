@@ -103,6 +103,7 @@ election and barriers ([ADR-0003](../adrs/0003-zookeeper-barriers-leader-electio
 | A client that restarts after an error resets its record as a new registration would, so it is assigned again                                                                                                | PRB-0005            |
 | The stop barrier counts a client as stopped only after a keep-alive written after the stop request, so a client slow to start its handlers cannot pass it                                                   | PRB-0012            |
 | When the lease request fails while a client starts its handlers, it waits for the start to finish before it stops them, so they never run after an error                                                    | PRB-0010            |
+| A node without contact with its store for two thirds of the expiry stops its handlers, before the others may take over; a call that still hangs cannot start them again                                     | ADR-0049, PRB-0015  |
 | No fencing token for resource handlers: a resumed process can run its handlers for up to one follower interval                                                                                              | ADR-0021 (option D) |
 
 Keep the lease expiry (`LeaseExpirySeconds`) well above the longest pause a node can have (GC, VM freeze); see the
@@ -111,11 +112,15 @@ Keep the lease expiry (`LeaseExpirySeconds`) well above the longest pause a node
 
 ## Safety mechanisms (ZooKeeper)
 
-| Mechanism                                                                                                                         | Decision / record |
-|-----------------------------------------------------------------------------------------------------------------------------------|-------------------|
-| The lowest client znode leads; its table writes carry the expected `resources` version, and the epoch watch demotes a stale one   | ADR-0003          |
-| Resource-barrier mode: a client deletes only the barriers that hold its client id, and forgets its resources after a lost session | ADR-0027          |
-| A client stops its handlers at `Disconnected`, before ZooKeeper can expire its session, and restarts them if the session survives | ADR-0028          |
+| Mechanism                                                                                                                                                               | Decision / record  |
+|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------|--------------------|
+| The lowest client znode leads; its table writes carry the expected `resources` version, and the epoch watch demotes a stale one                                         | ADR-0003           |
+| Resource-barrier mode: a client deletes only the barriers that hold its client id, and forgets its resources after a lost session                                       | ADR-0027           |
+| A client stops its handlers at `Disconnected`, before ZooKeeper can expire its session, and restarts them if the session survives                                       | ADR-0028           |
+| On a clean stop the handlers finish before the session closes, which frees the client's resources                                                                       | PRB-0014           |
+| After a create whose reply was lost, a client deletes the other client znodes of its own session                                                                        | PRB-0017           |
+| Global-barrier mode: a follower withdraws its "stopped" znode and checks that the grant is current before its handlers start; a new one confirms a stop already pending | PRB-0018, PRB-0019 |
+| A follower never waits for ZooKeeper inside an event, so it hears of a disconnect at once; a new role ends the suspension of the previous one                           | PRB-0020, PRB-0021 |
 
 Keep stop handlers shorter than about a third of the session timeout. A process paused longer than the session timeout
 cannot act at all; that risk stays as ADR-0021 accepts it.

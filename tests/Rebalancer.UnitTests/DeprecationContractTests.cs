@@ -58,6 +58,36 @@ public sealed class DeprecationContractTests
         Assert.Empty(obsolete);
     }
 
+    // ADR-0050: deprecated in 7.1, removed in 8.0; nothing else is deprecated there
+    [Fact]
+    public void TheUnusedMembers_AreDeprecatedIn71()
+    {
+        Assert.NotNull(
+            typeof(RebalancerClient).Assembly.GetType("Rebalancer.Core.ProviderException")!
+                .GetCustomAttribute<ObsoleteAttribute>()
+        );
+        Assert.Equal(
+            ["DeleteClientAsync", "GetKeeperState", "WatchEpochAsync",],
+            typeof(IZooKeeperService).GetMethods()
+                .Where(x => x.GetCustomAttribute<ObsoleteAttribute>() != null)
+                .Select(x => x.Name)
+                .Order(StringComparer.Ordinal)
+        );
+    }
+
+    // ADR-0050: public only because the role classes are; no constructor a host could call
+    [Theory]
+    [InlineData(typeof(CoordinatorBase))]
+    [InlineData(typeof(FollowerBase))]
+    public void TheSharedRoleClasses_CannotBeDerivedFromOutsideThePackage(Type type)
+    {
+        Assert.True(type.IsAbstract);
+        Assert.All(
+            type.GetConstructors(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic),
+            x => Assert.True(x.IsFamilyAndAssembly)
+        );
+    }
+
     [Fact]
     public void ZooKeeperService_WithoutCredentialsOrAcl_Throws() =>
         Assert.Throws<ArgumentException>(() => new ZooKeeperService(Hosts, null, null, null));

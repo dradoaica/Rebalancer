@@ -55,7 +55,7 @@ publishes a GitHub release whose tag is `v<Version>` of `src/Directory.Build.pro
 every job of `tests.yml` (the ZooKeeper smoke run included) for that tag, and only then packs and pushes:
 
 ```shell
-V=7.0.1   # <Version> of src/Directory.Build.props
+V=7.1.0   # <Version> of src/Directory.Build.props
 gh release create "v$V" --target "$(git rev-parse origin/main)" --title "$V" --notes-file "docs/release-notes/$V.md"
 ```
 

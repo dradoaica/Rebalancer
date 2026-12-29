@@ -46,7 +46,7 @@ public sealed class SqlServerLeastPrivilegeTests
         // parameters follow it, NVarChar on the 7.0 tables
         Assert.Equal(SqlDbType.NVarChar, await new NameColumns(nodeConnectionString).TypeAsync());
 
-        await PausedNodeScenarios.FollowerPausedPastExpiry_StopsAtFirstTickAfterResume(
+        await PausedNodeScenarios.FollowerPausedPastExpiry_StopsBeforeItResumes(
             group,
             () => new SqlServerProvider(nodeConnectionString),
             pause => PausableSqlServerServices.CreateProvider(nodeConnectionString, pause)

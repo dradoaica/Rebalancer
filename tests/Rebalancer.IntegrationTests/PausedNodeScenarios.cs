@@ -1,4 +1,5 @@
 using Rebalancer.Core;
+using Rebalancer.LeaseCoordination.Clients;
 using Xunit;
 
 namespace Rebalancer.IntegrationTests;
@@ -26,9 +27,9 @@ internal static class PausedNodeScenarios
 
     /// <summary>
     ///     PRB-0003 / ADR-0019: the coordinator reassigns the resource of a follower paused past the keep-alive expiry
-    ///     and records "stop" for it, so the follower's first keep-alive after resuming already says "stop".
+    ///     and records "stop" for it. The follower itself stopped its handlers before that (ADR-0049).
     /// </summary>
-    public static async Task FollowerPausedPastExpiry_StopsAtFirstTickAfterResume(
+    public static async Task FollowerPausedPastExpiry_StopsBeforeItResumes(
         string group,
         Func<IRebalancerProvider> createProvider,
         Func<NodePause, IRebalancerProvider> createPausableProvider
@@ -54,6 +55,9 @@ internal static class PausedNodeScenarios
                 () => Holds(coordinator, Resources),
                 "the coordinator never reassigned the paused follower's resource"
             );
+            // what a frozen process would read at its first tick; read here because this node resets its record itself
+            // when it resumes (ADR-0049)
+            Assert.Equal(CoordinatorStatus.StopActivity, (await pause.ReadRecordAsync!()).CoordinatorStatus);
             pause.Resume();
 
             await WaitUntilAsync(
@@ -62,10 +66,9 @@ internal static class PausedNodeScenarios
                 ReleaseAfterResume
             );
             Assert.True(
-                pause.FirstKeepAliveAfterResumeWasStop,
-                "the resumed follower's first keep-alive did not say stop (ADR-0019)"
+                followerStops.StoppedWhilePaused,
+                "the follower kept its handlers without its store (ADR-0049)"
             );
-            Assert.True(followerStops.StoppedAfterResume, "the resumed follower did not invoke its stop actions");
 
             await AssertNeverBothHoldAResourceAsync(coordinator, follower, monitor);
         }
@@ -79,7 +82,7 @@ internal static class PausedNodeScenarios
 
     /// <summary>
     ///     PRB-0001: a coordinator stalled past its lease expiry loses the lease; the successor takes all resources, and
-    ///     the demoted node gives up its own as soon as it resumes.
+    ///     the demoted node has given up its own before it resumes (ADR-0049).
     /// </summary>
     public static async Task CoordinatorStalledPastLeaseExpiry_GivesUpItsResourcesAfterResume(
         string group,
@@ -114,7 +117,10 @@ internal static class PausedNodeScenarios
                 "the demoted coordinator kept its resource",
                 ReleaseAfterResume
             );
-            Assert.True(stalledStops.StoppedAfterResume, "the demoted coordinator did not invoke its stop actions");
+            Assert.True(
+                stalledStops.StoppedWhilePaused,
+                "the coordinator kept its handlers without its store (ADR-0049)"
+            );
 
             await AssertNeverBothHoldAResourceAsync(stalled, successor, monitor);
         }
@@ -235,8 +241,8 @@ internal static class PausedNodeScenarios
             pause.Resume();
 
             await WaitUntilAsync(
-                () => stalledStops.StoppedAfterResume && !monitor.ProcessedBy("stalled").Any(),
-                "the coordinator resumed at its barrier did not stop its handlers",
+                () => stalledStops.StoppedWhilePaused && !monitor.ProcessedBy("stalled").Any(),
+                "the coordinator stalled at its barrier did not stop its handlers",
                 ReleaseAfterResume
             );
             await AssertNeverBothHoldAResourceAsync(stalled, successor, monitor);
@@ -251,15 +257,10 @@ internal static class PausedNodeScenarios
 
     /// <summary>
     ///     ADR-0026: a coordinator that stalls right after granting, before it started its own share, until its lease
-    ///     expired. The successor takes every resource. On resuming, the stalled node may start the share it granted itself,
-    ///     but only until its first tick (the ADR-0019 window that ADR-0021 accepts); then it stops.
+    ///     expired. The successor takes every resource. The stalled node gives its grant up while it has no contact with the
+    ///     store (ADR-0049), so it does not start that share when it resumes.
     /// </summary>
-    /// <remarks>
-    ///     The overlap is checked here with the window, not with the monitor's overlap list: the node starts the share
-    ///     after its resume, on a grant made before it, which US-0024's monitor rule (only resources processed before the
-    ///     pause) records as an overlap although ADR-0021 accepts it.
-    /// </remarks>
-    public static async Task CoordinatorStalledAfterGranting_StopsAtFirstTickAfterResume(
+    public static async Task CoordinatorStalledAfterGranting_StartsNothingAfterResume(
         string group,
         Func<IRebalancerProvider> createProvider,
         Func<NodePause, IRebalancerProvider> createPausableProvider
@@ -284,12 +285,12 @@ internal static class PausedNodeScenarios
             pause.Resume();
 
             await WaitUntilAsync(
-                () => stalledStops.StoppedAfterResume &&
+                () => stalledStops.StoppedWhilePaused &&
                       !monitor.ProcessedBy("stalled").Intersect(monitor.ProcessedBy("successor")).Any(),
                 "the coordinator resumed after granting kept processing the successor's resources",
                 ReleaseAfterResume
             );
-            await AssertNeverBothHoldAResourceAsync(stalled, successor);
+            await AssertNeverBothHoldAResourceAsync(stalled, successor, monitor);
         }
         finally
         {
@@ -375,21 +376,24 @@ internal static class PausedNodeScenarios
         return monitor;
     }
 
+    // ADR-0049: whether the node's stop handlers ran between its pause and its resume
     private sealed class StopRecorder
     {
-        private volatile bool stoppedAfterResume;
+        private volatile bool paused;
+        private volatile bool stoppedWhilePaused;
 
         public StopRecorder(RebalancerClient client, NodePause pause)
         {
+            pause.Paused += () => paused = true;
             client.OnUnassignment += (_, _) =>
             {
-                if (pause.HasResumed)
+                if (paused && !pause.HasResumed)
                 {
-                    stoppedAfterResume = true;
+                    stoppedWhilePaused = true;
                 }
             };
         }
 
-        public bool StoppedAfterResume => stoppedAfterResume;
+        public bool StoppedWhilePaused => stoppedWhilePaused;
     }
 }

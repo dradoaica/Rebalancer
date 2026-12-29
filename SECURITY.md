@@ -11,8 +11,8 @@ against an older one.
 
 | Version | Supported                                    |
 |---------|----------------------------------------------|
-| 7.0.x   | Yes                                          |
-| < 7.0   | No – upgrade; see the migration guides below |
+| 7.1.x   | Yes                                          |
+| < 7.1   | No – upgrade; see the migration guides below |
 
 4.3.x gets no further fixes. 5.0 and later need .NET 10 (ADR-0033); hosts on .NET 8 or .NET 9 lost Microsoft's own
 security fixes on 10 November 2026, when both reached end of support, so move them to .NET 10 together with Rebalancer.

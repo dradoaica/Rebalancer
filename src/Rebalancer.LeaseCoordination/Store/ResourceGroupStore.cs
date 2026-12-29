@@ -15,6 +15,9 @@ internal class ResourceGroupStore
 
     public AssignmentStatus AssignmentStatus { get; set; }
 
+    /// <summary>Shared, like this store, by the client loop and both roles (ADR-0049).</summary>
+    public StoreContact Contact { get; } = new();
+
     public GetResourcesResponse GetResources()
     {
         lock (ResourceLockObj)

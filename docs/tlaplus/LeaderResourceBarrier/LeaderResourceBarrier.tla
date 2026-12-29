@@ -310,7 +310,8 @@ FinishStart(p) ==
 ---------------------------------------------------------
 (* ENVIRONMENT *)
 
-(* TerminateAsync: the session is closed first (its ephemeral znodes go), then OnStop *)
+(* A clean stop: OnStop, then the session is closed and its ephemeral znodes go. One step here, so this model cannot
+   show the wrong order a coordinator had before 7.1 (PRB-0014) *)
 StopProcess(p) ==
   /\ envCtr < MaxEnvEvents
   /\ role[p] \in Running \cup { "nosession" }

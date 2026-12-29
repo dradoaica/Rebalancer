@@ -98,6 +98,85 @@ internal static class NetworkFaultScenarios
         }
     }
 
+    /// <summary>
+    ///     ADR-0049 (PRB-0015): the link of one node of three is cut without closing its connections, so its store calls
+    ///     hang. It stops its handlers before the others take over its resources; healed, it takes part again.
+    /// </summary>
+    public static async Task ANodeCutOffFromTheStore_StopsBeforeTheOthersTakeOver_AndRejoinsWhenHealed(
+        string group,
+        IReadOnlyCollection<string> resources,
+        TcpFaultProxy link,
+        Func<IRebalancerProvider> createProvider,
+        Func<IRebalancerProvider> createProviderOverLink,
+        bool cutTheCoordinator,
+        TimeSpan expiry,
+        TimeSpan settle,
+        Action<string> log
+    )
+    {
+        var options = new ClientOptions
+        {
+            AutoRecoveryOnError = true,
+            RestartDelay = TimeSpan.FromSeconds(1),
+        };
+        var monitor = new ProcessingMonitor();
+        var clients = new List<RebalancerClient>();
+        try
+        {
+            // the first node to register is the coordinator
+            foreach (var node in cutTheCoordinator ? ["cut", "n1", "n2",] : new[]
+                     {
+                         "n1", "cut", "n2",
+                     })
+            {
+                var client = new RebalancerClient(node == "cut" ? createProviderOverLink() : createProvider());
+                clients.Add(client);
+                monitor.Attach(client, node);
+                await client.StartAsync(group, options);
+                await Task.Delay(TimeSpan.FromSeconds(1));
+            }
+
+            await WaitUntilAsync(
+                () => monitor.Converged(resources, ["cut", "n1", "n2",]),
+                "the three nodes never converged",
+                settle
+            );
+
+            link.Partition();
+            var cutAt = DateTime.UtcNow;
+            await WaitUntilAsync(
+                () => monitor.ProcessedBy("cut").Count == 0,
+                "the node that was cut off kept processing",
+                settle
+            );
+            var stoppedAfter = DateTime.UtcNow - cutAt;
+            log($"the node that was cut off stopped processing after {stoppedAfter.TotalSeconds:F1} s");
+            Assert.True(stoppedAfter < expiry, $"it stopped only after {stoppedAfter.TotalSeconds:F1} s");
+            await WaitUntilAsync(
+                () => monitor.Converged(resources, ["n1", "n2",]),
+                "the other nodes did not take over",
+                settle
+            );
+
+            link.Heal();
+            await WaitUntilAsync(
+                () => monitor.Converged(resources, ["cut", "n1", "n2",]),
+                "the healed node did not take part again",
+                settle
+            );
+            Assert.True(monitor.Overlaps.Count == 0, string.Join(Environment.NewLine, monitor.Overlaps));
+        }
+        finally
+        {
+            link.Heal();
+            foreach (var client in clients)
+            {
+                await client.StopAsync(TimeSpan.FromSeconds(30));
+                client.Dispose();
+            }
+        }
+    }
+
     public static async Task WaitUntilAsync(Func<bool> condition, string failure, TimeSpan timeout)
     {
         var deadline = DateTime.UtcNow + timeout;

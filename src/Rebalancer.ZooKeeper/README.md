@@ -140,7 +140,7 @@ Once a follower, a client sets a watch on the next lowest client znode. When a n
 gets all children of the clients/ znode and if it has the smallest sequence number it is the coordinator, else it finds
 the next lowest znode, places a watch on it and continues to be a follower.
 
-![](https://raw.githubusercontent.com/dradoaica/Rebalancer/main/wiki/images/ResourceBarrier_LeaderElection.png)
+![](https://raw.githubusercontent.com/dradoaica/Rebalancer/main/docs/images/ResourceBarrier_LeaderElection.png)
 
 In addition to the coordinator detecting that another client was elected coordinator via an epoch notification, all
 writes to znodes are performed with a known version. If another client has also written those znodes as coordinator then
@@ -169,7 +169,7 @@ Total RPCs. No of clients=C. No of resources=R.
 - /resources: 1 GetChildren (), 1 SetData (), 2xR SetData ()
 
 Overview of all RPCs to ZooKeeper.
-![](https://raw.githubusercontent.com/dradoaica/Rebalancer/main/wiki/images/ResourceBarrier_RPCs.png)
+![](https://raw.githubusercontent.com/dradoaica/Rebalancer/main/docs/images/ResourceBarrier_RPCs.png)
 
 Followers place a data watch on /resources to detect when a new resource-client assignment has been made. When a client
 comes or goes, or a resource is added/removed as a child znode to the /chroot/group/resources path, a rebalancing takes
@@ -197,7 +197,7 @@ The steps in a rebalancing are as follows:
 
 Note that the coordinator also performs steps 6, 8, 9 and 10 as the coordinator also has resources assigned.
 
-![](https://raw.githubusercontent.com/dradoaica/Rebalancer/main/wiki/images/ResourceBarrier_Rebalancing.png)
+![](https://raw.githubusercontent.com/dradoaica/Rebalancer/main/docs/images/ResourceBarrier_Rebalancing.png)
 
 This algorithm is asynchronous and the coordinator does not know when all followers have started consuming their
 resources. If any client (coordinator or follower) dies during the process then a new rebalancing will be started and
@@ -229,7 +229,7 @@ during deployments and leader changes.
 
 Total RPCs. No of clients=C. No of resources=R. Number of stopped polling=P.
 
-- /status znode: 2 SetData () ("StopActivity", "ResourcesGranted"), each notifying every follower
+- /status znode: 2 SetData () ("StopActivity", "ResourcesGranted"), each notifying every follower; C GetData () to check the grant
 - /clients: 1 GetChildren ()
 - /stopped: C create () and C Delete () (one ephemeral child per client), P GetChildren ()
 - /resources: 1 GetChildren (), 1 SetData (), C GetData ()
@@ -244,7 +244,8 @@ The steps in a rebalancing are as follows:
 1. Coordinator: A children notification from /chroot/group/clients or /chroot/group/resources is received.
 2. Coordinator: SetData () "StopActivity" on /chroot/group/status
 3. Followers: Receive /chroot/group/status notification.
-4. Followers: Invoke OnStop event handlers which call user code to stop consumption/writing of resources
+4. Followers: Invoke OnStop event handlers which call user code to stop consumption/writing of resources. A new follower
+   that finds "StopActivity" when it sets its watch does the same.
 5. Followers: create () ephemeral znode with ClientId (c_0000000007) to /chroot/group/stopped
 6. Coordinator: Receives /chroot/group/stopped notification and all ClientIds found in /chroot/group/clients match
    /chroot/group/stopped (excluding itself). GetChildren () /chroot/group/resources and /chroot/group/clients, then
@@ -253,13 +254,17 @@ The steps in a rebalancing are as follows:
 8. Coordinator: SetData () "ResourcesGranted" on /chroot/group/status
 9. Followers: Notification of /chroot/group/status "ResourcesGranted"
 10. Followers: GetData () on /chroot/group/resources to get resource assignment map.
-11. Invoke OnStart event handler with resources matching its ClientId. This will execute user code to start consuming
-    from/writing to these resources.
-12. Followers: Delete () ephemeral child node of /chroot/group/stopped
-13. Coordinator: Notifications received on /chroot/group/stopped.
-14. Coordinator: When no more child znodes exist, logs the completion of the rebalancing
+11. Followers: Delete () ephemeral child node of /chroot/group/stopped, then GetData () on /chroot/group/status. If the
+    status has changed since step 9, a new rebalancing has begun: the follower does not start, and responds to the new
+    status. This order matters: a child that is still there while handlers run would tell the coordinator of the next
+    rebalancing that they have stopped.
+12. Followers: Invoke OnStart event handler with resources matching its ClientId. This will execute user code to start
+    consuming from/writing to these resources.
+13. Coordinator: Polls /chroot/group/stopped.
+14. Coordinator: When no more child znodes exist, logs the completion of the rebalancing. The followers have accepted
+    their resources then; their OnStart handlers may still run.
 
-![](https://raw.githubusercontent.com/dradoaica/Rebalancer/main/wiki/images/GlobalBarrier_Rebalancing.png)
+![](https://raw.githubusercontent.com/dradoaica/Rebalancer/main/docs/images/GlobalBarrier_Rebalancing.png)
 
 The coordinator or a follower could fail at anytime during rebalancing. The loss of the coordinator will cause leader
 election to be triggered. New coordinators always start a new rebalancing. When a new rebalancing is triggered, it

@@ -12,8 +12,8 @@ namespace Rebalancer.IntegrationTests.SqlServer;
 public sealed class SqlServerPausedNodeTests
 {
     [SkippableFact]
-    public Task FollowerPausedPastExpiry_StopsAtFirstTickAfterResume() =>
-        RunAsync(PausedNodeScenarios.FollowerPausedPastExpiry_StopsAtFirstTickAfterResume);
+    public Task FollowerPausedPastExpiry_StopsBeforeItResumes() =>
+        RunAsync(PausedNodeScenarios.FollowerPausedPastExpiry_StopsBeforeItResumes);
 
     [SkippableFact]
     public Task CoordinatorStalledPastLeaseExpiry_GivesUpItsResourcesAfterResume() =>
@@ -24,8 +24,8 @@ public sealed class SqlServerPausedNodeTests
         RunAsync(PausedNodeScenarios.CoordinatorStalledAtTheBarrier_StartsNothingAfterResume);
 
     [SkippableFact]
-    public Task CoordinatorStalledAfterGranting_StopsAtFirstTickAfterResume() =>
-        RunAsync(PausedNodeScenarios.CoordinatorStalledAfterGranting_StopsAtFirstTickAfterResume);
+    public Task CoordinatorStalledAfterGranting_StartsNothingAfterResume() =>
+        RunAsync(PausedNodeScenarios.CoordinatorStalledAfterGranting_StartsNothingAfterResume);
 
     [SkippableFact]
     public Task FollowerRecoversFromAStoreError_IsAssignedAgain() =>

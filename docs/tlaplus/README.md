@@ -67,6 +67,9 @@ Abstractions:
   as: lease and fencing token ↔ lowest sequential
   `clients/c_*` znode and the `epoch` version; per-client `StopActivity` / `ResourcesGranted` ↔ the `status` znode;
   `Waiting` ↔ a child of `stopped`; keep-alive expiry ↔ session expiry; fenced writes ↔ versioned `SetData`.
+  Until 7.1.0 the mapping of `Waiting` did not hold: a follower's child of `stopped` was still there while its handlers
+  ran ([PRB-0019](../problem-records/PRB-0019-starting-follower-counts-as-stopped.md)). The model could not show it, so
+  passing it says nothing about ZooKeeper's own steps.
 - [ADR-0026](../adrs/0026-coordinator-acts-only-under-a-valid-lease.md) and the
   [PRB-0005](../problem-records/PRB-0005-recovered-follower-never-reassigned.md) fix are modelled as implemented:
   `LeaseGuard` (the lease row names the coordinator and its token, no expiry clause) on the tick, the stop and the

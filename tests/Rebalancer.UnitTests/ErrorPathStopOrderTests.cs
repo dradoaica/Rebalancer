@@ -150,7 +150,8 @@ public sealed class ErrorPathStopOrderTests
                     ResourceGroup = request.ResourceGroup,
                     ClientId = Guid.NewGuid(),
                     FencingToken = 1,
-                    ExpiryPeriod = TimeSpan.FromSeconds(5),
+                    // longer than the slow call, or losing contact (ADR-0049) would stop the handlers before the fault
+                    ExpiryPeriod = TimeSpan.FromMinutes(1),
                     HeartbeatPeriod = heartbeat,
                 },
             };

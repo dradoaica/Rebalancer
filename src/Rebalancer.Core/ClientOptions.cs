@@ -32,7 +32,8 @@ public class ClientOptions
     /// <summary>
     ///     How long a client record may go without a keep-alive before the coordinator deletes it (ADR-0014). A node
     ///     whose record was deleted stops its local activity and registers again. When null, 10 times the keep-alive expiry
-    ///     period of the resource group is used.
+    ///     period of the resource group is used. A shorter time than the expiry period counts as the expiry period: before
+    ///     that a node is still live.
     /// </summary>
     public TimeSpan? ClientRecordRetention { get; set; }
 
@@ -51,7 +52,13 @@ public class ClientOptions
         }
     }
 
-    /// <summary>The effective retention: <see cref="ClientRecordRetention" />, or 10 keep-alive expiry periods.</summary>
-    public static TimeSpan GetClientRecordRetention(ClientOptions? clientOptions, TimeSpan keepAliveExpiryPeriod) =>
-        clientOptions?.ClientRecordRetention ?? TimeSpan.FromTicks(keepAliveExpiryPeriod.Ticks * 10);
+    /// <summary>
+    ///     The effective retention: <see cref="ClientRecordRetention" />, but at least one keep-alive expiry period, or
+    ///     10 expiry periods when it is null.
+    /// </summary>
+    public static TimeSpan GetClientRecordRetention(ClientOptions? clientOptions, TimeSpan keepAliveExpiryPeriod)
+    {
+        var retention = clientOptions?.ClientRecordRetention ?? TimeSpan.FromTicks(keepAliveExpiryPeriod.Ticks * 10);
+        return retention > keepAliveExpiryPeriod ? retention : keepAliveExpiryPeriod;
+    }
 }

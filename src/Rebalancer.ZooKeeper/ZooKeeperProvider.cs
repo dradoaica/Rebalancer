@@ -128,6 +128,7 @@ public class ZooKeeperProvider : IRebalancerProvider
             }
 
             started = true;
+            aborted = false; // a client that gave up starts afresh
         }
 
         resourceManager = new ResourceManager(zooKeeperService, logger, onChangeActions, rebalancingMode);

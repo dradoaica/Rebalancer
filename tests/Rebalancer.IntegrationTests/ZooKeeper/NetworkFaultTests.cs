@@ -144,6 +144,51 @@ public sealed class NetworkFaultTests(ITestOutputHelper output) : IDisposable
         }
     }
 
+    // PRB-0019: a node joins while another still runs its start handlers; that node counts as stopped only once it is
+    [SkippableTheory]
+    [InlineData(RebalancingMode.ResourceBarrier)]
+    [InlineData(RebalancingMode.GlobalBarrier)]
+    public async Task ANodeJoiningWhileAnotherStarts_NeverProcessesItsResources(RebalancingMode mode)
+    {
+        Skip.IfNot(ZkEnsemble.ContainersRunning(), "The ZooKeeper ensemble containers of the README are not running.");
+        var group = await PrepareGroupAsync();
+        var monitor = new ProcessingMonitor();
+        RebalancerClient[] nodes =
+        [
+            Client(mode, ZkHelper.zooKeeperHosts, monitor, "n1"), Client(mode, ZkHelper.zooKeeperHosts, monitor, "n2"),
+            Client(mode, ZkHelper.zooKeeperHosts, monitor, "n3"),
+        ];
+        var starting = new TaskCompletionSource();
+        nodes[1].OnAssignment += (_, args) =>
+        {
+            if (args.Resources.Any() && starting.TrySetResult())
+            {
+                Thread.Sleep(TimeSpan.FromSeconds(6));
+            }
+        };
+        try
+        {
+            await nodes[0].StartAsync(group, Options);
+            await WaitUntilAsync(
+                () => monitor.Converged(Resources, ["n1",]),
+                "the first node never took the resources"
+            );
+            await nodes[1].StartAsync(group, Options);
+            await starting.Task.WaitAsync(Settle);
+            await nodes[2].StartAsync(group, Options);
+
+            await WaitUntilAsync(
+                () => monitor.Converged(Resources, ["n1", "n2", "n3",]),
+                "the three nodes never converged"
+            );
+            AssertNoOverlap(monitor);
+        }
+        finally
+        {
+            await StopAllAsync(nodes);
+        }
+    }
+
     // every node's links are slow and lossy while nodes come and go
     [SkippableTheory]
     [InlineData(RebalancingMode.ResourceBarrier)]

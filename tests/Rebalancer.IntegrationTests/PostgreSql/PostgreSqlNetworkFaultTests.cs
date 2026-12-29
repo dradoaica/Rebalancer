@@ -49,4 +49,36 @@ public sealed class PostgreSqlNetworkFaultTests(ITestOutputHelper output)
             output.WriteLine
         );
     }
+
+    // ADR-0049 (PRB-0015)
+    [SkippableTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ANodeCutOffFromTheStore_StopsBeforeTheOthersTakeOver_AndRejoinsWhenHealed(bool cutTheCoordinator)
+    {
+        await using var pg = await PostgreSqlSchema.StartAsync();
+        var connectionString = pg.GetConnectionString();
+        var group = "it-pg-cut-" + Guid.NewGuid().ToString("N");
+        string[] resources = ["r1", "r2", "r3", "r4", "r5", "r6",];
+        await PostgreSqlSchema.SeedResourceGroupAsync(connectionString, group, resources, 5, 1);
+
+        await using var proxy = new TcpFaultProxy(pg.Hostname, pg.GetMappedPublicPort(5432));
+        var throughProxy = new NpgsqlConnectionStringBuilder(connectionString)
+        {
+            Host = "127.0.0.1",
+            Port = proxy.Port,
+        }.ConnectionString;
+
+        await NetworkFaultScenarios.ANodeCutOffFromTheStore_StopsBeforeTheOthersTakeOver_AndRejoinsWhenHealed(
+            group,
+            resources,
+            proxy,
+            () => new PostgreSqlProvider(connectionString),
+            () => new PostgreSqlProvider(throughProxy),
+            cutTheCoordinator,
+            TimeSpan.FromSeconds(5),
+            TimeSpan.FromSeconds(120),
+            output.WriteLine
+        );
+    }
 }

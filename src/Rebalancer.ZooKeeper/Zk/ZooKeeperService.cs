@@ -151,322 +151,122 @@ public class ZooKeeperService : Watcher, IZooKeeperService
         zookeeper = null;
     }
 
+    /// <remarks>
+    ///     PRB-0017: when the connection is lost during the create, ZooKeeper may have created the znode although the
+    ///     reply never came. The retry then creates a second one, and the first would stay in the group as a client that never
+    ///     answers, so it is deleted here.
+    /// </remarks>
     public async Task<string> CreateClientAsync()
     {
-        var actionToPerform = "create client znode";
-        while (true)
-        {
-            await BlockUntilConnected(actionToPerform);
-
-            try
+        var previousClientId = ownClientId;
+        var attempts = 0;
+        var clientPath = await WithRetriesAsync(
+            "create client znode",
+            () =>
             {
-                var clientPath = await Session.createAsync(
+                attempts++;
+                return Session.createAsync(
                     $"{groupClientsPath}/c_",
                     Encoding.UTF8.GetBytes("0"),
                     acl,
                     CreateMode.EPHEMERAL_SEQUENTIAL
                 );
-
-                ownClientId = clientPath.Substring(clientPath.LastIndexOf("/", StringComparison.Ordinal) + 1);
-
-                return clientPath;
-            }
-            catch (KeeperException.NoNodeException e)
-            {
-                throw new ZkInvalidOperationException($"Could not {actionToPerform} as parent node does not exist", e);
-            }
-            catch (KeeperException.ConnectionLossException)
-            {
-                await WaitFor(ConnectionLossBackoff); // back off, the next iteration will try again
-            }
-            catch (KeeperException.SessionExpiredException e)
-            {
-                throw new ZkSessionExpiredException($"Could not {actionToPerform} as the session has expired: ", e);
-            }
-            catch (Exception e)
-            {
-                throw new ZkInvalidOperationException($"Could not {actionToPerform} due to an unexpected error", e);
-            }
+            },
+            "parent node"
+        );
+        ownClientId = clientPath.Substring(clientPath.LastIndexOf("/", StringComparison.Ordinal) + 1);
+        if (attempts > 1)
+        {
+            await DeleteOtherClientsOfThisSessionAsync(previousClientId);
         }
+
+        return clientPath;
     }
 
-    public async Task DeleteClientAsync(string clientPath)
-    {
-        var actionToPerform = "delete client znode";
-        var succeeded = false;
-        while (!succeeded)
+    public Task DeleteClientAsync(string clientPath) =>
+        WithRetriesAsync("delete client znode", () => Session.deleteAsync(clientPath));
+
+    public Task EnsurePathAsync(string znodePath, byte[]? bytesToSet = null) => WithRetriesAsync(
+        $"ensure path {znodePath}",
+        async () =>
         {
-            await BlockUntilConnected(actionToPerform);
+            if (await Session.existsAsync(znodePath) != null)
+            {
+                return;
+            }
 
             try
             {
-                await Session.deleteAsync(clientPath);
-                succeeded = true;
-            }
-            catch (KeeperException.NoNodeException e)
-            {
-                throw new ZkInvalidOperationException($"Could not {actionToPerform} as the node does not exist.", e);
-            }
-            catch (KeeperException.ConnectionLossException)
-            {
-                await WaitFor(ConnectionLossBackoff); // back off, the next iteration will try again
-            }
-            catch (KeeperException.SessionExpiredException e)
-            {
-                throw new ZkSessionExpiredException($"Could not {actionToPerform} as the session has expired.", e);
-            }
-            catch (Exception e)
-            {
-                throw new ZkInvalidOperationException($"Could not {actionToPerform} due to an unexpected error", e);
-            }
-        }
-    }
-
-    public async Task EnsurePathAsync(string znodePath, byte[]? bytesToSet = null)
-    {
-        var actionToPerform = $"ensure path {znodePath}";
-        var succeeded = false;
-        while (!succeeded)
-        {
-            await BlockUntilConnected(actionToPerform);
-
-            try
-            {
-                var znodeStat = await Session.existsAsync(znodePath);
-                if (znodeStat == null)
-                {
-                    if (bytesToSet == null)
-                    {
-                        bytesToSet = Encoding.UTF8.GetBytes("0");
-                    }
-
-                    await Session.createAsync(znodePath, bytesToSet, acl, CreateMode.PERSISTENT);
-                }
-
-                succeeded = true;
+                await Session.createAsync(
+                    znodePath,
+                    bytesToSet ?? Encoding.UTF8.GetBytes("0"),
+                    acl,
+                    CreateMode.PERSISTENT
+                );
             }
             catch (KeeperException.NodeExistsException)
             {
-                succeeded = true; // the node exists which is what we want
-            }
-            catch (KeeperException.ConnectionLossException)
-            {
-                await WaitFor(ConnectionLossBackoff); // back off, the next iteration will try again
-            }
-            catch (KeeperException.SessionExpiredException e)
-            {
-                throw new ZkSessionExpiredException($"Could not {actionToPerform} as the session has expired.", e);
-            }
-            catch (Exception e)
-            {
-                throw new ZkInvalidOperationException($"Could not {actionToPerform} due to an unexpected error", e);
+                // the node exists which is what we want
             }
         }
-    }
+    );
 
-    public async Task<int> IncrementAndWatchEpochAsync(int currentEpoch, Watcher watcher)
-    {
-        var actionToPerform = "increment epoch";
-        while (true)
+    public Task<int> IncrementAndWatchEpochAsync(int currentEpoch, Watcher watcher) => WithRetriesAsync(
+        "increment epoch",
+        async () =>
         {
-            await BlockUntilConnected(actionToPerform);
+            var data = Encoding.UTF8.GetBytes("0");
+            var stat = await Session.setDataAsync(groupEpochPath, data, currentEpoch);
 
-            try
+            var dataRes = await Session.getDataAsync(groupEpochPath, watcher);
+            if (dataRes.Stat.getVersion() == stat.getVersion())
             {
-                var data = Encoding.UTF8.GetBytes("0");
-                var stat = await Session.setDataAsync(groupEpochPath, data, currentEpoch);
+                return dataRes.Stat.getVersion();
+            }
 
-                var dataRes = await Session.getDataAsync(groupEpochPath, watcher);
-                if (dataRes.Stat.getVersion() == stat.getVersion())
-                {
-                    return dataRes.Stat.getVersion();
-                }
-
-                throw new ZkStaleVersionException(
-                    "Between incrementing the epoch and setting a watch the epoch was incremented"
-                );
-            }
-            catch (KeeperException.BadVersionException e)
-            {
-                throw new ZkStaleVersionException(
-                    $"Could not {actionToPerform} as the current epoch was incremented already.",
-                    e
-                );
-            }
-            catch (KeeperException.NoNodeException e)
-            {
-                throw new ZkInvalidOperationException($"Could not {actionToPerform} as the node does not exist.", e);
-            }
-            catch (KeeperException.ConnectionLossException)
-            {
-                await WaitFor(ConnectionLossBackoff); // back off, the next iteration will try again
-            }
-            catch (KeeperException.SessionExpiredException e)
-            {
-                throw new ZkSessionExpiredException($"Could not {actionToPerform} as the session has expired: ", e);
-            }
-            catch (Exception e)
-            {
-                throw new ZkInvalidOperationException($"Could not {actionToPerform} due to an unexpected error", e);
-            }
+            throw new ZkStaleVersionException(
+                "Between incrementing the epoch and setting a watch the epoch was incremented"
+            );
         }
-    }
+    );
 
-    public async Task<int> GetEpochAsync()
-    {
-        var actionToPerform = "get the current epoch";
-        while (true)
+    public Task<int> GetEpochAsync() => WithRetriesAsync(
+        "get the current epoch",
+        async () => (await Session.getDataAsync(groupEpochPath)).Stat.getVersion()
+    );
+
+    public Task<ClientsZnode> GetActiveClientsAsync() => WithRetriesAsync(
+        "get the list of active clients",
+        async () =>
         {
-            await BlockUntilConnected(actionToPerform);
+            var childrenResult = await Session.getChildrenAsync(groupClientsPath);
+            return new ClientsZnode
+            {
+                Version = childrenResult.Stat.getVersion(),
+                ClientPaths = childrenResult.Children.Select(x => $"{groupClientsPath}/{x}").ToList(),
+            };
+        },
+        "clients node"
+    );
 
-            try
-            {
-                var dataResult = await Session.getDataAsync(groupEpochPath);
-                return dataResult.Stat.getVersion();
-            }
-            catch (KeeperException.NoNodeException e)
-            {
-                throw new ZkInvalidOperationException($"Could not {actionToPerform} as the node does not exist.", e);
-            }
-            catch (KeeperException.ConnectionLossException)
-            {
-                await WaitFor(ConnectionLossBackoff); // back off, the next iteration will try again
-            }
-            catch (KeeperException.SessionExpiredException e)
-            {
-                throw new ZkSessionExpiredException($"Could not {actionToPerform} as the session has expired: ", e);
-            }
-            catch (Exception e)
-            {
-                throw new ZkInvalidOperationException($"Could not {actionToPerform} due to an unexpected error", e);
-            }
+    public Task<StatusZnode> GetStatusAsync() => WithRetriesAsync(
+        "get the status znode",
+        async () => ToStatus(await Session.getDataAsync(groupStatusPath))
+    );
+
+    public Task<int> SetStatus(StatusZnode statusZnode) => WithRetriesAsync(
+        "set the status znode",
+        async () =>
+        {
+            var data = BitConverter.GetBytes((int)statusZnode.RebalancingStatus);
+            return (await Session.setDataAsync(groupStatusPath, data, statusZnode.Version)).getVersion();
         }
-    }
+    );
 
-    public async Task<ClientsZnode> GetActiveClientsAsync()
-    {
-        var actionToPerform = "get the list of active clients";
-        while (true)
+    public Task SetFollowerAsStopped(string clientId) => WithRetriesAsync(
+        $"set follower {clientId} as stopped",
+        async () =>
         {
-            await BlockUntilConnected(actionToPerform);
-
-            try
-            {
-                var childrenResult = await Session.getChildrenAsync(groupClientsPath);
-                var childrenPaths = childrenResult.Children.Select(x => $"{groupClientsPath}/{x}").ToList();
-                return new ClientsZnode
-                {
-                    Version = childrenResult.Stat.getVersion(),
-                    ClientPaths = childrenPaths,
-                };
-            }
-            catch (KeeperException.NoNodeException e)
-            {
-                throw new ZkInvalidOperationException(
-                    $"Could not {actionToPerform} as the clients node does not exist.",
-                    e
-                );
-            }
-            catch (KeeperException.ConnectionLossException)
-            {
-                await WaitFor(ConnectionLossBackoff); // back off, the next iteration will try again
-            }
-            catch (KeeperException.SessionExpiredException e)
-            {
-                throw new ZkSessionExpiredException($"Could not {actionToPerform} as the session has expired: ", e);
-            }
-            catch (Exception e)
-            {
-                throw new ZkInvalidOperationException($"Could not {actionToPerform} due to an unexpected error", e);
-            }
-        }
-    }
-
-    public async Task<StatusZnode> GetStatusAsync()
-    {
-        var actionToPerform = "get the status znode";
-        while (true)
-        {
-            await BlockUntilConnected(actionToPerform);
-
-            try
-            {
-                var dataResult = await Session.getDataAsync(groupStatusPath);
-                var status = RebalancingStatus.NotSet;
-                if (dataResult.Stat.getDataLength() > 0)
-                {
-                    status = (RebalancingStatus)BitConverter.ToInt32(dataResult.Data, 0);
-                }
-
-                return new StatusZnode
-                {
-                    RebalancingStatus = status,
-                    Version = dataResult.Stat.getVersion(),
-                };
-            }
-            catch (KeeperException.NoNodeException e)
-            {
-                throw new ZkInvalidOperationException($"Could not {actionToPerform} as the node does not exist.", e);
-            }
-            catch (KeeperException.ConnectionLossException)
-            {
-                await WaitFor(ConnectionLossBackoff); // back off, the next iteration will try again
-            }
-            catch (KeeperException.SessionExpiredException e)
-            {
-                throw new ZkSessionExpiredException($"Could not {actionToPerform} as the session has expired: ", e);
-            }
-            catch (Exception e)
-            {
-                throw new ZkInvalidOperationException($"Could not {actionToPerform} due to an unexpected error", e);
-            }
-        }
-    }
-
-    public async Task<int> SetStatus(StatusZnode statusZnode)
-    {
-        var actionToPerform = "set the status znode";
-        while (true)
-        {
-            await BlockUntilConnected(actionToPerform);
-
-            try
-            {
-                var data = BitConverter.GetBytes((int)statusZnode.RebalancingStatus);
-                var stat = await Session.setDataAsync(groupStatusPath, data, statusZnode.Version);
-                return stat.getVersion();
-            }
-            catch (KeeperException.BadVersionException e)
-            {
-                throw new ZkStaleVersionException($"Could not {actionToPerform} due to a bad version number.", e);
-            }
-            catch (KeeperException.NoNodeException e)
-            {
-                throw new ZkInvalidOperationException($"Could not {actionToPerform} as the node does not exist.", e);
-            }
-            catch (KeeperException.ConnectionLossException)
-            {
-                await WaitFor(ConnectionLossBackoff); // back off, the next iteration will try again
-            }
-            catch (KeeperException.SessionExpiredException e)
-            {
-                throw new ZkSessionExpiredException($"Could not {actionToPerform} as the session has expired: ", e);
-            }
-            catch (Exception e)
-            {
-                throw new ZkInvalidOperationException($"Could not {actionToPerform} due to an unexpected error", e);
-            }
-        }
-    }
-
-    public async Task SetFollowerAsStopped(string clientId)
-    {
-        var actionToPerform = $"set follower {clientId} as stopped";
-        var succeeded = false;
-        while (!succeeded)
-        {
-            await BlockUntilConnected(actionToPerform);
-
             try
             {
                 await Session.createAsync(
@@ -475,548 +275,198 @@ public class ZooKeeperService : Watcher, IZooKeeperService
                     acl,
                     CreateMode.EPHEMERAL
                 );
-
-                succeeded = true;
             }
             catch (KeeperException.NodeExistsException)
             {
-                succeeded = true;
+                // already recorded
             }
-            catch (KeeperException.NoNodeException e)
-            {
-                throw new ZkInvalidOperationException(
-                    $"Could not {actionToPerform} as the stopped znode does not exist.",
-                    e
-                );
-            }
-            catch (KeeperException.ConnectionLossException)
-            {
-                await WaitFor(ConnectionLossBackoff); // back off, the next iteration will try again
-            }
-            catch (KeeperException.SessionExpiredException e)
-            {
-                throw new ZkSessionExpiredException($"Could not {actionToPerform} as the session has expired: ", e);
-            }
-            catch (Exception e)
-            {
-                throw new ZkInvalidOperationException($"Could not {actionToPerform} due to an unexpected error", e);
-            }
-        }
-    }
+        },
+        "stopped znode"
+    );
 
-    public async Task SetFollowerAsStarted(string clientId)
-    {
-        var actionToPerform = $"set follower {clientId} as started";
-        var succeeded = false;
-        while (!succeeded)
+    public Task SetFollowerAsStarted(string clientId) => WithRetriesAsync(
+        $"set follower {clientId} as started",
+        () => DeleteIfExistsAsync($"{groupStoppedPath}/{clientId}")
+    );
+
+    public Task<ResourcesZnode> GetResourcesAsync(Watcher? childWatcher, Watcher? dataWatcher) => WithRetriesAsync(
+        "get the list of resources",
+        async () =>
         {
-            await BlockUntilConnected(actionToPerform);
+            var dataResult = dataWatcher != null ? await Session.getDataAsync(groupResourcesPath, dataWatcher)
+                : await Session.getDataAsync(groupResourcesPath);
+            var childrenResult = childWatcher != null ? await Session.getChildrenAsync(groupResourcesPath, childWatcher)
+                : await Session.getChildrenAsync(groupResourcesPath);
 
-            try
+            return new ResourcesZnode
             {
-                await Session.deleteAsync($"{groupStoppedPath}/{clientId}");
-                succeeded = true;
-            }
-            catch (KeeperException.NoNodeException)
-            {
-                succeeded = true;
-            }
-            catch (KeeperException.ConnectionLossException)
-            {
-                await WaitFor(ConnectionLossBackoff); // back off, the next iteration will try again
-            }
-            catch (KeeperException.SessionExpiredException e)
-            {
-                throw new ZkSessionExpiredException($"Could not {actionToPerform} as the session has expired: ", e);
-            }
-            catch (Exception e)
-            {
-                throw new ZkInvalidOperationException($"Could not {actionToPerform} due to an unexpected error", e);
-            }
-        }
-    }
+                ResourceAssignments =
+                    JSONSerializer<ResourcesZnodeData>.DeSerialize(Encoding.UTF8.GetString(dataResult.Data)) ??
+                    new ResourcesZnodeData(),
+                Resources = childrenResult.Children,
+                Version = dataResult.Stat.getVersion(),
+            };
+        },
+        "resources node"
+    );
 
-    public async Task<ResourcesZnode> GetResourcesAsync(Watcher? childWatcher, Watcher? dataWatcher)
-    {
-        var actionToPerform = "get the list of resources";
-        while (true)
+    public Task<int> SetResourcesAsync(ResourcesZnode resourcesZnode) => WithRetriesAsync(
+        "set resource assignments",
+        async () =>
         {
-            await BlockUntilConnected(actionToPerform);
-
-            try
-            {
-                DataResult dataResult;
-                if (dataWatcher != null)
-                {
-                    dataResult = await Session.getDataAsync(groupResourcesPath, dataWatcher);
-                }
-                else
-                {
-                    dataResult = await Session.getDataAsync(groupResourcesPath);
-                }
-
-                ChildrenResult childrenResult;
-                if (childWatcher != null)
-                {
-                    childrenResult = await Session.getChildrenAsync(groupResourcesPath, childWatcher);
-                }
-                else
-                {
-                    childrenResult = await Session.getChildrenAsync(groupResourcesPath);
-                }
-
-                var resourcesZnodeData = JSONSerializer<ResourcesZnodeData>.DeSerialize(
-                    Encoding.UTF8.GetString(dataResult.Data)
-                );
-
-                if (resourcesZnodeData == null)
-                {
-                    resourcesZnodeData = new ResourcesZnodeData();
-                }
-
-                return new ResourcesZnode
-                {
-                    ResourceAssignments = resourcesZnodeData,
-                    Resources = childrenResult.Children,
-                    Version = dataResult.Stat.getVersion(),
-                };
-            }
-            catch (KeeperException.NoNodeException e)
-            {
-                throw new ZkInvalidOperationException(
-                    $"Could not {actionToPerform} as the resources node does not exist.",
-                    e
-                );
-            }
-            catch (KeeperException.ConnectionLossException)
-            {
-                await WaitFor(ConnectionLossBackoff); // back off, the next iteration will try again
-            }
-            catch (KeeperException.SessionExpiredException e)
-            {
-                throw new ZkSessionExpiredException($"Could not {actionToPerform} as the session has expired: ", e);
-            }
-            catch (Exception e)
-            {
-                throw new ZkInvalidOperationException($"Could not {actionToPerform} due to an unexpected error", e);
-            }
+            var data = Encoding.UTF8.GetBytes(
+                JSONSerializer<ResourcesZnodeData>.Serialize(resourcesZnode.ResourceAssignments)
+            );
+            return (await Session.setDataAsync(groupResourcesPath, data, resourcesZnode.Version)).getVersion();
         }
-    }
-
-    public async Task<int> SetResourcesAsync(ResourcesZnode resourcesZnode)
-    {
-        var actionToPerform = "set resource assignments";
-        while (true)
-        {
-            await BlockUntilConnected(actionToPerform);
-
-            try
-            {
-                var data = Encoding.UTF8.GetBytes(
-                    JSONSerializer<ResourcesZnodeData>.Serialize(resourcesZnode.ResourceAssignments)
-                );
-                var stat = await Session.setDataAsync(groupResourcesPath, data, resourcesZnode.Version);
-                return stat.getVersion();
-            }
-            catch (KeeperException.BadVersionException e)
-            {
-                throw new ZkStaleVersionException($"Could not {actionToPerform} due to a bad version number.", e);
-            }
-            catch (KeeperException.NoNodeException e)
-            {
-                throw new ZkInvalidOperationException($"Could not {actionToPerform} as the node does not exist.", e);
-            }
-            catch (KeeperException.ConnectionLossException)
-            {
-                await WaitFor(ConnectionLossBackoff); // back off, the next iteration will try again
-            }
-            catch (KeeperException.SessionExpiredException e)
-            {
-                throw new ZkSessionExpiredException($"Could not {actionToPerform} as the session has expired: ", e);
-            }
-            catch (Exception e)
-            {
-                throw new ZkInvalidOperationException($"Could not {actionToPerform} due to an unexpected error", e);
-            }
-        }
-    }
+    );
 
     /// <summary>
     ///     ADR-0027: deletes the barrier of <paramref name="resource" /> only if it holds this client's id, with the
     ///     version just read, so a client never removes a barrier another client holds. No barrier, or another client's, is
     ///     not an error.
     /// </summary>
-    public async Task RemoveResourceBarrierAsync(string resource)
-    {
-        var actionToPerform = $"remove resource barrier on {resource}";
-        var succeeded = false;
-        while (!succeeded)
+    public Task RemoveResourceBarrierAsync(string resource) => WithRetriesAsync(
+        $"remove resource barrier on {resource}",
+        async () =>
         {
-            await BlockUntilConnected(actionToPerform);
-
-            try
+            while (true)
             {
                 var (exists, owner, version) = await GetResourceBarrierOwnerAsync(resource);
-                if (exists && owner.Equals(ownClientId))
+                if (!exists || !owner.Equals(ownClientId))
                 {
-                    await Session.deleteAsync($"{groupResourcesPath}/{resource}/barrier", version);
+                    return;
                 }
 
-                succeeded = true;
-            }
-            catch (KeeperException.NoNodeException)
-            {
-                succeeded = true;
-            }
-            catch (KeeperException.BadVersionException)
-            {
-                // the barrier was deleted and created again in between: read its owner again
-            }
-            catch (ZkSessionExpiredException)
-            {
-                throw;
-            }
-            catch (ZkInvalidOperationException)
-            {
-                throw;
-            }
-            catch (KeeperException.ConnectionLossException)
-            {
-                await WaitFor(ConnectionLossBackoff); // back off, the next iteration will try again
-            }
-            catch (KeeperException.SessionExpiredException e)
-            {
-                throw new ZkSessionExpiredException($"Could not {actionToPerform} as the session has expired: ", e);
-            }
-            catch (Exception e)
-            {
-                throw new ZkInvalidOperationException($"Could not {actionToPerform} due to an unexpected error", e);
+                try
+                {
+                    await DeleteIfExistsAsync($"{groupResourcesPath}/{resource}/barrier", version);
+                    return;
+                }
+                catch (KeeperException.BadVersionException)
+                {
+                    // the barrier was deleted and created again in between: read its owner again
+                }
             }
         }
-    }
+    );
 
     public async Task TryPutResourceBarrierAsync(string resource, CancellationToken waitToken, IRebalancerLogger logger)
     {
-        Stopwatch sw = new();
-        sw.Start();
         var actionToPerform = $"try put resource barrier on {resource}";
-        var succeeded = false;
-        while (!succeeded)
+        while (true)
         {
-            await BlockUntilConnected(actionToPerform);
-
-            try
-            {
-                await Session.createAsync(
-                    $"{groupResourcesPath}/{resource}/barrier",
-                    Encoding.UTF8.GetBytes(ownClientId),
-                    acl,
-                    CreateMode.EPHEMERAL
-                );
-                succeeded = true;
-            }
-            catch (KeeperException.NodeExistsException)
-            {
-                var (exists, owner, _) = await GetResourceBarrierOwnerAsync(resource);
-                if (exists && owner.Equals(ownClientId))
+            var created = await WithRetriesAsync(
+                actionToPerform,
+                async () =>
                 {
-                    succeeded = true;
-                }
-                else
-                {
-                    logger.Info(ownClientId, $"Waiting for {owner} to release its barrier on {resource}");
-                    // wait for two seconds, will retry in next iteration
-                    for (var i = 0; i < 20; i++)
+                    try
                     {
-                        await WaitFor(TimeSpan.FromMilliseconds(100));
-                        if (waitToken.IsCancellationRequested)
-                        {
-                            throw new ZkOperationCancelledException(
-                                $"Could not {actionToPerform} as the operation was cancelled."
-                            );
-                        }
+                        await Session.createAsync(
+                            $"{groupResourcesPath}/{resource}/barrier",
+                            Encoding.UTF8.GetBytes(ownClientId),
+                            acl,
+                            CreateMode.EPHEMERAL
+                        );
+                        return true;
                     }
-                }
-            }
-            catch (KeeperException.NoNodeException e)
+                    catch (KeeperException.NodeExistsException)
+                    {
+                        return false;
+                    }
+                },
+                "resource node"
+            );
+            if (created)
             {
-                throw new ZkInvalidOperationException(
-                    $"Could not {actionToPerform} as the resource node does not exist.",
-                    e
-                );
+                return;
             }
-            catch (KeeperException.ConnectionLossException)
-            {
-                await WaitFor(ConnectionLossBackoff); // back off, the next iteration will try again
-            }
-            catch (KeeperException.SessionExpiredException e)
-            {
-                throw new ZkSessionExpiredException($"Could not {actionToPerform} as the session has expired: ", e);
-            }
-            catch (Exception e)
-            {
-                throw new ZkInvalidOperationException($"Could not {actionToPerform} due to an unexpected error", e);
-            }
-        }
-    }
 
-    public async Task<List<string>> GetStoppedAsync()
-    {
-        var actionToPerform = "get the list of stopped clients";
-        while (true)
-        {
-            await BlockUntilConnected(actionToPerform);
+            var (exists, owner, _) = await GetResourceBarrierOwnerAsync(resource);
+            if (exists && owner.Equals(ownClientId))
+            {
+                return;
+            }
 
-            try
+            logger.Info(ownClientId, $"Waiting for {owner} to release its barrier on {resource}");
+            // wait for two seconds, will retry in next iteration
+            for (var i = 0; i < 20; i++)
             {
-                var childrenResult = await Session.getChildrenAsync(groupStoppedPath);
-                return childrenResult.Children;
-            }
-            catch (KeeperException.NoNodeException e)
-            {
-                throw new ZkInvalidOperationException(
-                    $"Could not {actionToPerform} as the stopped node does not exist.",
-                    e
-                );
-            }
-            catch (KeeperException.ConnectionLossException)
-            {
-                await WaitFor(ConnectionLossBackoff); // back off, the next iteration will try again
-            }
-            catch (KeeperException.SessionExpiredException e)
-            {
-                throw new ZkSessionExpiredException($"Could not {actionToPerform} as the session has expired: ", e);
-            }
-            catch (Exception e)
-            {
-                throw new ZkInvalidOperationException($"Could not {actionToPerform} due to an unexpected error", e);
-            }
-        }
-    }
-
-    public async Task<int> WatchEpochAsync(Watcher watcher)
-    {
-        var actionToPerform = "set a watch on epoch";
-        while (true)
-        {
-            await BlockUntilConnected(actionToPerform);
-
-            try
-            {
-                var stat = await Session.existsAsync(groupEpochPath, watcher);
-                if (stat == null)
+                await WaitFor(TimeSpan.FromMilliseconds(100));
+                if (waitToken.IsCancellationRequested)
                 {
-                    // exists() returns null instead of throwing NoNodeException
-                    throw new ZkInvalidOperationException(
-                        $"Could not {actionToPerform} as the epoch node does not exist."
+                    throw new ZkOperationCancelledException(
+                        $"Could not {actionToPerform} as the operation was cancelled."
                     );
                 }
-
-                return stat.getVersion();
-            }
-            catch (KeeperException.NoNodeException e)
-            {
-                throw new ZkInvalidOperationException(
-                    $"Could not {actionToPerform} as the epoch node does not exist.",
-                    e
-                );
-            }
-            catch (KeeperException.ConnectionLossException)
-            {
-                await WaitFor(ConnectionLossBackoff); // back off, the next iteration will try again
-            }
-            catch (KeeperException.SessionExpiredException e)
-            {
-                throw new ZkSessionExpiredException($"Could not {actionToPerform} as the session has expired: ", e);
-            }
-            catch (Exception e)
-            {
-                throw new ZkInvalidOperationException($"Could not {actionToPerform} due to an unexpected error", e);
             }
         }
     }
 
-    public async Task<StatusZnode> WatchStatusAsync(Watcher watcher)
-    {
-        var actionToPerform = "set a watch on status";
-        while (true)
+    public Task<List<string>> GetStoppedAsync() => WithRetriesAsync(
+        "get the list of stopped clients",
+        async () => (await Session.getChildrenAsync(groupStoppedPath)).Children,
+        "stopped node"
+    );
+
+    public Task<int> WatchEpochAsync(Watcher watcher) => WithRetriesAsync(
+        "set a watch on epoch",
+        async () =>
         {
-            await BlockUntilConnected(actionToPerform);
+            var stat = await Session.existsAsync(groupEpochPath, watcher);
 
-            try
-            {
-                var dataResult = await Session.getDataAsync(groupStatusPath, watcher);
-                var status = RebalancingStatus.NotSet;
-                if (dataResult.Stat.getDataLength() > 0)
-                {
-                    status = (RebalancingStatus)BitConverter.ToInt32(dataResult.Data, 0);
-                }
-
-                return new StatusZnode
-                {
-                    RebalancingStatus = status,
-                    Version = dataResult.Stat.getVersion(),
-                };
-            }
-            catch (KeeperException.NoNodeException e)
-            {
-                throw new ZkInvalidOperationException(
-                    $"Could not {actionToPerform} as the status node does not exist.",
-                    e
-                );
-            }
-            catch (KeeperException.ConnectionLossException)
-            {
-                await WaitFor(ConnectionLossBackoff); // back off, the next iteration will try again
-            }
-            catch (KeeperException.SessionExpiredException e)
-            {
-                throw new ZkSessionExpiredException($"Could not {actionToPerform} as the session has expired: ", e);
-            }
-            catch (Exception e)
-            {
-                throw new ZkInvalidOperationException($"Could not {actionToPerform} due to an unexpected error", e);
-            }
+            // exists() returns null instead of throwing NoNodeException
+            return stat?.getVersion() ??
+                   throw new ZkInvalidOperationException(
+                       "Could not set a watch on epoch as the epoch node does not exist."
+                   );
         }
-    }
+    );
 
-    public async Task WatchResourcesChildrenAsync(Watcher watcher)
-    {
-        var actionToPerform = "set a watch on resource children";
-        var succeeded = false;
-        while (!succeeded)
-        {
-            await BlockUntilConnected(actionToPerform);
+    public Task<StatusZnode> WatchStatusAsync(Watcher watcher) => WithRetriesAsync(
+        "set a watch on status",
+        async () => ToStatus(await Session.getDataAsync(groupStatusPath, watcher)),
+        "status node"
+    );
 
-            try
-            {
-                await Session.getChildrenAsync(groupResourcesPath, watcher);
-                succeeded = true;
-            }
-            catch (KeeperException.NoNodeException e)
-            {
-                throw new ZkInvalidOperationException(
-                    $"Could not {actionToPerform} as the resources node does not exist.",
-                    e
-                );
-            }
-            catch (KeeperException.ConnectionLossException)
-            {
-                await WaitFor(ConnectionLossBackoff); // back off, the next iteration will try again
-            }
-            catch (KeeperException.SessionExpiredException e)
-            {
-                throw new ZkSessionExpiredException($"Could not {actionToPerform} as the session has expired: ", e);
-            }
-            catch (Exception e)
-            {
-                throw new ZkInvalidOperationException($"Could not {actionToPerform} due to an unexpected error", e);
-            }
-        }
-    }
+    public Task WatchResourcesChildrenAsync(Watcher watcher) => WithRetriesAsync(
+        "set a watch on resource children",
+        () => Session.getChildrenAsync(groupResourcesPath, watcher),
+        "resources node"
+    );
 
-    public async Task<int> WatchResourcesDataAsync(Watcher watcher)
-    {
-        var actionToPerform = "set a watch on resource data";
-        while (true)
-        {
-            await BlockUntilConnected(actionToPerform);
+    public Task<int> WatchResourcesDataAsync(Watcher watcher) => WithRetriesAsync(
+        "set a watch on resource data",
+        async () => (await Session.getDataAsync(groupResourcesPath, watcher)).Stat.getVersion(),
+        "resources node"
+    );
 
-            try
-            {
-                var data = await Session.getDataAsync(groupResourcesPath, watcher);
-                return data.Stat.getVersion();
-            }
-            catch (KeeperException.NoNodeException e)
-            {
-                throw new ZkInvalidOperationException(
-                    $"Could not {actionToPerform} as the resources node does not exist.",
-                    e
-                );
-            }
-            catch (KeeperException.ConnectionLossException)
-            {
-                await WaitFor(ConnectionLossBackoff); // back off, the next iteration will try again
-            }
-            catch (KeeperException.SessionExpiredException e)
-            {
-                throw new ZkSessionExpiredException($"Could not {actionToPerform} as the session has expired: ", e);
-            }
-            catch (Exception e)
-            {
-                throw new ZkInvalidOperationException($"Could not {actionToPerform} due to an unexpected error", e);
-            }
-        }
-    }
+    public Task WatchNodesAsync(Watcher watcher) => WithRetriesAsync(
+        "set a watch on clients children",
+        () => Session.getChildrenAsync(groupClientsPath, watcher),
+        "clients node"
+    );
 
-    public async Task WatchNodesAsync(Watcher watcher)
-    {
-        var actionToPerform = "set a watch on clients children";
-        var succeeded = false;
-        while (!succeeded)
-        {
-            await BlockUntilConnected(actionToPerform);
-
-            try
-            {
-                await Session.getChildrenAsync(groupClientsPath, watcher);
-                succeeded = true;
-            }
-            catch (KeeperException.NoNodeException e)
-            {
-                throw new ZkInvalidOperationException(
-                    $"Could not {actionToPerform} as the clients node does not exist.",
-                    e
-                );
-            }
-            catch (KeeperException.ConnectionLossException)
-            {
-                await WaitFor(ConnectionLossBackoff); // back off, the next iteration will try again
-            }
-            catch (KeeperException.SessionExpiredException e)
-            {
-                throw new ZkSessionExpiredException($"Could not {actionToPerform} as the session has expired: ", e);
-            }
-            catch (Exception e)
-            {
-                throw new ZkInvalidOperationException($"Could not {actionToPerform} due to an unexpected error", e);
-            }
-        }
-    }
-
-    public async Task WatchSiblingNodeAsync(string siblingPath, Watcher watcher)
+    public Task WatchSiblingNodeAsync(string siblingPath, Watcher watcher)
     {
         var actionToPerform = "set a watch on sibling client";
-        var succeeded = false;
-        while (!succeeded)
-        {
-            await BlockUntilConnected(actionToPerform);
-
-            try
+        return WithRetriesAsync(
+            actionToPerform,
+            async () =>
             {
-                await Session.getDataAsync(siblingPath, watcher);
-                succeeded = true;
+                try
+                {
+                    await Session.getDataAsync(siblingPath, watcher);
+                }
+                catch (KeeperException.NoNodeException e)
+                {
+                    throw new ZkNoEphemeralNodeWatchException(
+                        $"Could not {actionToPerform} as the client node does not exist.",
+                        e
+                    );
+                }
             }
-            catch (KeeperException.NoNodeException e)
-            {
-                throw new ZkNoEphemeralNodeWatchException(
-                    $"Could not {actionToPerform} as the client node does not exist.",
-                    e
-                );
-            }
-            catch (KeeperException.ConnectionLossException)
-            {
-                await WaitFor(ConnectionLossBackoff); // back off, the next iteration will try again
-            }
-            catch (KeeperException.SessionExpiredException e)
-            {
-                throw new ZkSessionExpiredException($"Could not {actionToPerform} as the session has expired: ", e);
-            }
-            catch (Exception e)
-            {
-                throw new ZkInvalidOperationException($"Could not {actionToPerform} due to an unexpected error", e);
-            }
-        }
+        );
     }
 
     /// <summary>
@@ -1075,31 +525,113 @@ public class ZooKeeperService : Watcher, IZooKeeperService
         await Task.Yield();
     }
 
-    private async Task<(bool Exists, string Owner, int Version)> GetResourceBarrierOwnerAsync(string resource)
+    private Task<(bool Exists, string Owner, int Version)> GetResourceBarrierOwnerAsync(string resource) =>
+        WithRetriesAsync(
+            "get resource barrier owner",
+            async () =>
+            {
+                try
+                {
+                    var dataResult = await Session.getDataAsync($"{groupResourcesPath}/{resource}/barrier");
+                    return (true, Encoding.UTF8.GetString(dataResult.Data), dataResult.Stat.getVersion());
+                }
+                catch (KeeperException.NoNodeException)
+                {
+                    return (false, string.Empty, -1);
+                }
+            }
+        );
+
+    // PRB-0017: the znodes a create left behind when its reply was lost; previousClientId is one this service knew
+    // already. The create that succeeded came later in the same session, so the list includes every earlier one
+    private Task DeleteOtherClientsOfThisSessionAsync(string previousClientId) => WithRetriesAsync(
+        "delete client znodes of lost replies",
+        async () =>
+        {
+            foreach (var child in (await Session.getChildrenAsync(groupClientsPath)).Children)
+            {
+                if (child == ownClientId || child == previousClientId)
+                {
+                    continue;
+                }
+
+                var stat = await Session.existsAsync($"{groupClientsPath}/{child}");
+                if (stat != null && stat.getEphemeralOwner() == Session.getSessionId())
+                {
+                    await DeleteIfExistsAsync($"{groupClientsPath}/{child}");
+                }
+            }
+        }
+    );
+
+    private async Task DeleteIfExistsAsync(string znodePath, int version = -1)
     {
-        var actionToPerform = "get resource barrier owner";
+        try
+        {
+            await Session.deleteAsync(znodePath, version);
+        }
+        catch (KeeperException.NoNodeException)
+        {
+            // gone already
+        }
+    }
+
+    private static StatusZnode ToStatus(DataResult dataResult) => new()
+    {
+        RebalancingStatus = dataResult.Stat.getDataLength() > 0
+            ? (RebalancingStatus)BitConverter.ToInt32(dataResult.Data, 0) : RebalancingStatus.NotSet,
+        Version = dataResult.Stat.getVersion(),
+    };
+
+    private Task WithRetriesAsync(string actionToPerform, Func<Task> action, string requiredNode = "node") =>
+        WithRetriesAsync(
+            actionToPerform,
+            async () =>
+            {
+                await action();
+                return true;
+            },
+            requiredNode
+        );
+
+    // the one way to call ZooKeeper: tries again while the connection is lost, and reports its errors as this package's
+    // exceptions (an action may throw one of those itself)
+    private async Task<T> WithRetriesAsync<T>(
+        string actionToPerform,
+        Func<Task<T>> action,
+        string requiredNode = "node"
+    )
+    {
         while (true)
         {
             await BlockUntilConnected(actionToPerform);
 
             try
             {
-                var dataResult = await Session.getDataAsync($"{groupResourcesPath}/{resource}/barrier");
-                return (true, Encoding.UTF8.GetString(dataResult.Data), dataResult.Stat.getVersion());
-            }
-            catch (KeeperException.NoNodeException)
-            {
-                return (false, string.Empty, -1);
+                return await action();
             }
             catch (KeeperException.ConnectionLossException)
             {
                 await WaitFor(ConnectionLossBackoff); // back off, the next iteration will try again
             }
+            catch (KeeperException.BadVersionException e)
+            {
+                throw new ZkStaleVersionException($"Could not {actionToPerform} due to a bad version number.", e);
+            }
+            catch (KeeperException.NoNodeException e)
+            {
+                throw new ZkInvalidOperationException(
+                    $"Could not {actionToPerform} as the {requiredNode} does not exist.",
+                    e
+                );
+            }
             catch (KeeperException.SessionExpiredException e)
             {
-                throw new ZkSessionExpiredException($"Could not {actionToPerform} as the session has expired: ", e);
+                throw new ZkSessionExpiredException($"Could not {actionToPerform} as the session has expired.", e);
             }
-            catch (Exception e)
+            catch (Exception e) when (e is not (ZkInvalidOperationException or ZkNoEphemeralNodeWatchException
+                                          or ZkOperationCancelledException or ZkSessionExpiredException
+                                          or ZkStaleVersionException))
             {
                 throw new ZkInvalidOperationException($"Could not {actionToPerform} due to an unexpected error", e);
             }

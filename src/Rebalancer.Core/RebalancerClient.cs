@@ -17,6 +17,7 @@ public class RebalancerClient : IDisposable, IAsyncDisposable
     private readonly List<Func<OnAssignmentArgs, CancellationToken, Task>> assignmentHandlers = new();
     private readonly object handlersLock = new();
     private readonly IRebalancerProvider rebalancerProvider;
+    private readonly object startLock = new();
 
     // ADR-0038: cancelled when a stop gives up waiting (StopAsync's timeout, Dispose's 5 s), for the unassignment
     // handlers still running
@@ -31,6 +32,7 @@ public class RebalancerClient : IDisposable, IAsyncDisposable
     private string currentResourceGroup = string.Empty;
 
     private bool disposed;
+    private bool starting;
     private bool stopped;
     private long unassignedSince;
 
@@ -53,9 +55,9 @@ public class RebalancerClient : IDisposable, IAsyncDisposable
             return;
         }
 
-        if (!stopped && cts != null)
+        if (!stopped && cts is { } source)
         {
-            cts.Cancel(); // signals provider to stop
+            source.Cancel(); // signals provider to stop
             try
             {
                 await WaitForStopAsync(DisposeStopTimeout, CancellationToken.None);
@@ -95,9 +97,9 @@ public class RebalancerClient : IDisposable, IAsyncDisposable
     {
         if (!disposed)
         {
-            if (!stopped && cts != null)
+            if (!stopped && cts is { } source)
             {
-                cts.Cancel(); // signals provider to stop
+                source.Cancel(); // signals provider to stop
                 var completionTask = Task.Run(async () => await rebalancerProvider.WaitForCompletionAsync());
                 try
                 {
@@ -186,6 +188,11 @@ public class RebalancerClient : IDisposable, IAsyncDisposable
     ///     A delay or the retention of <paramref name="clientOptions" /> is
     ///     negative.
     /// </exception>
+    /// <exception cref="RebalancerException">
+    ///     The client is already started, was stopped, or gave up after an error (
+    ///     <see cref="ClientState.Aborted" />; ZooKeeper can start again then). After a start that failed (e.g. the store was
+    ///     down) it can be called again.
+    /// </exception>
     public async Task StartAsync(string resourceGroup, ClientOptions clientOptions)
     {
         // ADR-0038: fail here, not later on a background thread
@@ -193,14 +200,43 @@ public class RebalancerClient : IDisposable, IAsyncDisposable
         ArgumentNullException.ThrowIfNull(clientOptions);
         ClientOptions.Validate(clientOptions);
 
-        cts = new CancellationTokenSource();
+        // PRB-0016: refused before anything changes, or a later stop would signal a token the provider does not watch
+        CancellationTokenSource source = new();
+        lock (startLock)
+        {
+            if (stopped || disposed)
+            {
+                throw new RebalancerException("The client was stopped; create a new client to start again");
+            }
+
+            if (starting || (cts != null && GetCurrentState() != ClientState.Aborted))
+            {
+                throw new RebalancerException("The client was already started");
+            }
+
+            starting = true;
+            cts = source;
+        }
+
         backend = RebalancerTelemetry.BackendOf(rebalancerProvider);
         currentResourceGroup = resourceGroup;
         OnChangeActions onChangeActions = new();
         onChangeActions.AddOnStartAction(StartActivity);
         onChangeActions.AddOnStopAction(StopActivity);
         onChangeActions.AddOnAbortAction(Abort);
-        await rebalancerProvider.StartAsync(resourceGroup, onChangeActions, cts.Token, clientOptions);
+        try
+        {
+            await rebalancerProvider.StartAsync(resourceGroup, onChangeActions, source.Token, clientOptions);
+        }
+        catch
+        {
+            cts = null; // PRB-0016: nothing was started, so the host may try again
+            throw;
+        }
+        finally
+        {
+            starting = false;
+        }
     }
 
     public async Task RecreateClientAsync() => await rebalancerProvider.RecreateClientAsync();
@@ -277,9 +313,9 @@ public class RebalancerClient : IDisposable, IAsyncDisposable
     {
         if (!stopped)
         {
-            if (cts != null)
+            if (cts is { } source)
             {
-                cts.Cancel(); // signals provider to stop
+                source.Cancel(); // signals provider to stop
                 await rebalancerProvider.WaitForCompletionAsync();
             }
 
@@ -304,9 +340,9 @@ public class RebalancerClient : IDisposable, IAsyncDisposable
     {
         if (!stopped)
         {
-            if (cts != null)
+            if (cts is { } source)
             {
-                cts.Cancel(); // signals provider to stop
+                source.Cancel(); // signals provider to stop
                 await WaitForStopAsync(timeout, token);
             }
 

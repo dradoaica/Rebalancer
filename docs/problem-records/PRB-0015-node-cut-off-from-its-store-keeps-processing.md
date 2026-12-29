@@ -1,0 +1,80 @@
+---
+id: PRB-0015
+status: Root cause identified
+date: 2026-12-29
+opened: 2026-12-29
+owner: "dradoaica"
+approved-by: [ ]            # closure review; set by a human only
+severity: "High"
+depends-on: [ "ADR-0021", "ADR-0029", "CR-0020" ]
+---
+
+# Problem record: a node cut off from its store keeps processing
+
+## Summary
+
+On SQL Server, PostgreSQL and Redis, a node whose store calls hang kept its handlers running until the driver gave up, while the other nodes took over its resources after the lease expiry.
+
+## Symptoms & impact
+
+- **Symptoms:** after a network split between one node and the store, its resources are processed by that node and by another one.
+- **Impact:** double processing from the expiry until the driver's timeouts end: up to 113 s measured with a 5 s expiry. It matters most with a short expiry.
+
+## Timeline
+
+| When       | Event                                              |
+|------------|----------------------------------------------------|
+| 2026-12-29 | Found in an audit of the whole repository at 7.0.1 |
+| 2026-12-29 | Fix on branch `agent/v7.1` (not released)          |
+
+## Evidence
+
+- `StoreContactTests` on 7.0.1's code: two nodes hold the same resource while one node's calls hang.
+- `ANodeCutOffFromTheStore_…` on 7.0.1's code (2026-12-29), a 5 s expiry and one node's link cut by `TcpFaultProxy`. Time until the node that was cut off stopped processing:
+
+| Store      | A follower cut off | The coordinator cut off |
+|------------|--------------------|-------------------------|
+| PostgreSQL | 113.3 s            | 60.3 s                  |
+| SQL Server | 35.8 s             | 35.2 s                  |
+| Redis      | 21.8 s             | 6.0 s                   |
+
+## Root cause analysis
+
+The handlers were stopped only when a store call failed. A hanging call does not fail, no timer ran beside it, and the backends set no command timeout.
+
+### Contributing factors
+
+- ADR-0028 closed the same gap for ZooKeeper only.
+- The network-fault tests of these backends used slow links, never a cut one.
+
+## Corrective actions
+
+| Action                                                                                                                                                                                                                        | Owner     | Status                                   |
+|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|-----------|------------------------------------------|
+| Decide when such a node stops (ADR-0049)                                                                                                                                                                                      | dradoaica | Done (accepted by dradoaica, 2026-12-29) |
+| `StoreContact`: the client loop stops the handlers two thirds of the expiry after the last contact                                                                                                                            | dradoaica | Done (`agent/v7.1`)                      |
+| After an error the client always resets its record, and repeats a failed reset, before it takes part again; without that, a follower kept its old record and was never assigned (found in the review of 7.1.0; also in 7.0.1) | dradoaica | Done (`agent/v7.1`)                      |
+| Release in 7.1.0 with its change record                                                                                                                                                                                       | dradoaica | Open (CR-0020)                           |
+
+## Preventive measures
+
+- **Agent Governance:** N/A: a design gap found by reading the code.
+- **Tests / automation:** `StoreContactTests`; `ANodeCutOffFromTheStore_…` in the three `*NetworkFaultTests` with a real store.
+- **Monitoring / alerts:** `OnAborted` now reports the lost contact.
+- **Runbooks / docs:** README: stop handlers must finish within about a third of the expiry.
+- **Decision records:** ADR-0049.
+
+## Known errors / workarounds
+
+Before 7.1: an expiry longer than the driver's timeouts. A process that is paused altogether keeps the window that ADR-0021 accepts.
+
+## Closure
+
+Open until 7.1.0 is released and dradoaica reviews the closure.
+
+## Sources
+
+- `src/Rebalancer.LeaseCoordination/LeaseCoordinatedProvider.cs`, `src/Rebalancer.LeaseCoordination/Store/StoreContact.cs`
+- `docs/adrs/0021-assignment-generation-for-resource-handlers.md`
+- `docs/adrs/0029-shared-coordination-project-for-sqlserver-and-redis.md`
+- `docs/change-records/CR-0020-release-7-1-0.md`

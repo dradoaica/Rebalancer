@@ -5,7 +5,8 @@
      barrier), then grants each one its resources (Roles/Coordinator.cs)
    - followers read their record on every heartbeat and stop or start (Roles/Follower.cs)
    - every coordinator write is guarded by its fencing token (Clients/ClientService.cs)
-   ZooKeeper's RebalancingMode.GlobalBarrier follows the same barrier; see README.md. *)
+   ZooKeeper's RebalancingMode.GlobalBarrier follows the same barrier, but its own steps are not
+   modelled (PRB-0019); see README.md. *)
 EXTENDS Integers, FiniteSets, TLC, RebalancerStore
 CONSTANTS LongPauses,     \* TRUE: a node can stall longer than the lease / keep-alive expiry (PRB-0001, PRB-0003)
           MaxEnvEvents,   \* bound on node starts, stops, crashes and resource changes

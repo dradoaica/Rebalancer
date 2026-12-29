@@ -71,7 +71,7 @@ internal class Coordinator
             clientService,
             logger,
             coordinatorClientId,
-            clientEvent.ResourceGroup,
+            clientEvent,
             onChangeActions
         );
         if (reRegistered)
@@ -239,10 +239,7 @@ internal class Coordinator
 
         // mark the local client active so that, if this node is demoted, the next coordinator stops it
         await clientService.SetClientStatusAsync(coordinatorClientId, ClientStatus.Active);
-        foreach (var onStartAction in onChangeActions.OnStartActions)
-        {
-            onStartAction.Invoke(resourcesToStart);
-        }
+        localActivity.Start(onChangeActions, resourcesToStart);
 
         logger.Debug(coordinatorClientId.ToString(), "COORDINATOR: Local client started");
     }
@@ -443,6 +440,7 @@ internal class Coordinator
             }
 
             logger.Info(coordinatorClientId.ToString(), "COORDINATOR: Resources assigned");
+            var startedAt = Stopwatch.GetTimestamp();
             var startResult = await StartActivityAsync(coordinatorClientId, clientEvent, clientStartRequests);
             if (startResult == ModifyClientResult.FencingTokenViolation)
             {
@@ -455,6 +453,9 @@ internal class Coordinator
                 logger.Error(coordinatorClientId.ToString(), "COORDINATOR: Rebalancing error");
                 return false;
             }
+
+            // ADR-0049: the grant is written only while this node holds the lease; its keep-alive is from before the barrier
+            store.Contact.Confirm(startedAt, clientEvent.KeepAliveExpiryPeriod);
 
             if (clientEvent.OnAssignmentDelay > TimeSpan.Zero)
             {

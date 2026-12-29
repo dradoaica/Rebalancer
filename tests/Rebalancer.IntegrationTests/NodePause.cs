@@ -1,11 +1,13 @@
+using Rebalancer.LeaseCoordination.Clients;
+
 namespace Rebalancer.IntegrationTests;
 
 /// <summary>
 ///     Freezes one node's coordination: while paused, every call it makes to the store (lease, client and resource
 ///     services) waits, as it would during a GC pause or VM freeze. Calls already in flight complete. The node's own
-///     threads and resource handlers keep running, which a real process pause would also freeze; the tests therefore
-///     assert on what the node does after it resumes, not on what it reports while paused. It can also make the node's
-///     next keep-alive fail, as a store error the node recovers from (PRB-0005).
+///     threads and resource handlers keep running, which a real process pause would also freeze; so the node stops its
+///     handlers while paused, as one that lost its store does (ADR-0049). It can also make the node's next keep-alive
+///     fail, as a store error the node recovers from (PRB-0005).
 /// </summary>
 internal sealed class NodePause
 {
@@ -26,11 +28,8 @@ internal sealed class NodePause
         }
     }
 
-    /// <summary>
-    ///     Whether the coordinator status in the first keep-alive this node sent after <see cref="Resume" /> was "stop";
-    ///     null until that keep-alive happened.
-    /// </summary>
-    public bool? FirstKeepAliveAfterResumeWasStop { get; private set; }
+    /// <summary>Reads this node's record from the store, also while the node is paused.</summary>
+    public Func<Task<Client>>? ReadRecordAsync { get; set; }
 
     /// <summary>Raised when the node stalls; a <see cref="ProcessingMonitor" /> follows it (US-0024).</summary>
     public event Action? Paused;
@@ -88,8 +87,8 @@ internal sealed class NodePause
         Pause();
     }
 
-    /// <summary>Waits while paused; returns true when the call goes ahead after <see cref="Resume" />.</summary>
-    public async Task<bool> WaitWhilePausedAsync()
+    /// <summary>Waits while paused.</summary>
+    public async Task WaitWhilePausedAsync()
     {
         Task gate;
         lock (sync)
@@ -98,20 +97,6 @@ internal sealed class NodePause
         }
 
         await gate;
-        return HasResumed;
-    }
-
-    /// <param name="afterResume">The value <see cref="WaitWhilePausedAsync" /> returned for this keep-alive.</param>
-    /// <param name="isStop">Whether the record the keep-alive returned says "stop".</param>
-    public void RecordKeepAlive(bool afterResume, bool isStop)
-    {
-        lock (sync)
-        {
-            if (afterResume && FirstKeepAliveAfterResumeWasStop == null)
-            {
-                FirstKeepAliveAfterResumeWasStop = isStop;
-            }
-        }
     }
 
     /// <summary>Makes the node's next keep-alive throw, once.</summary>

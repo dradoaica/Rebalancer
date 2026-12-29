@@ -30,6 +30,7 @@ internal sealed class TcpFaultProxy : IAsyncDisposable
     private TimeSpan baseDelay;
     private TimeSpan jitter;
     private volatile bool partitioned;
+    private volatile bool repliesLost;
     private TimeSpan spikeDelay;
     private double spikeProbability;
 
@@ -67,6 +68,26 @@ internal sealed class TcpFaultProxy : IAsyncDisposable
     public void Partition() => partitioned = true;
 
     public void Heal() => partitioned = false;
+
+    /// <summary>
+    ///     Requests still reach the server, but its replies are lost, until <see cref="ResetConnections" />: the server
+    ///     acts and the node never learns of it.
+    /// </summary>
+    public void LoseReplies() => repliesLost = true;
+
+    /// <summary>Closes every connection; new ones work normally.</summary>
+    public void ResetConnections()
+    {
+        lock (sync)
+        {
+            foreach (var connection in connections)
+            {
+                connection.Dispose();
+            }
+        }
+
+        repliesLost = false;
+    }
 
     /// <summary>
     ///     Each chunk waits <paramref name="delay" /> ± <paramref name="delayJitter" />; with probability
@@ -114,8 +135,8 @@ internal sealed class TcpFaultProxy : IAsyncDisposable
         {
             await upstream.ConnectAsync(upstreamHost, upstreamPort, cts.Token);
             await Task.WhenAny(
-                PumpAsync(downstream.GetStream(), upstream.GetStream()),
-                PumpAsync(upstream.GetStream(), downstream.GetStream())
+                PumpAsync(downstream.GetStream(), upstream.GetStream(), false),
+                PumpAsync(upstream.GetStream(), downstream.GetStream(), true)
             );
         }
         catch (Exception)
@@ -134,7 +155,7 @@ internal sealed class TcpFaultProxy : IAsyncDisposable
         }
     }
 
-    private async Task PumpAsync(NetworkStream from, NetworkStream to)
+    private async Task PumpAsync(NetworkStream from, NetworkStream to, bool replies)
     {
         var buffer = new byte[16 * 1024];
         while (!cts.IsCancellationRequested)
@@ -156,6 +177,11 @@ internal sealed class TcpFaultProxy : IAsyncDisposable
             while (partitioned)
             {
                 await Task.Delay(TimeSpan.FromMilliseconds(50), cts.Token);
+            }
+
+            if (replies && repliesLost)
+            {
+                continue;
             }
 
             await to.WriteAsync(buffer.AsMemory(0, read), cts.Token);

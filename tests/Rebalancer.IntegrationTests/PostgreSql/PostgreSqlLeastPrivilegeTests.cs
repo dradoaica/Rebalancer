@@ -38,7 +38,7 @@ public sealed class PostgreSqlLeastPrivilegeTests
             Password = password,
         }.ConnectionString;
 
-        await PausedNodeScenarios.FollowerPausedPastExpiry_StopsAtFirstTickAfterResume(
+        await PausedNodeScenarios.FollowerPausedPastExpiry_StopsBeforeItResumes(
             group,
             () => new PostgreSqlProvider(nodeConnectionString),
             pause => PausablePostgreSqlServices.CreateProvider(nodeConnectionString, pause)

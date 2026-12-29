@@ -40,7 +40,7 @@ internal class Follower
             clientService,
             logger,
             followerClientId,
-            clientEvent.ResourceGroup,
+            clientEvent,
             onChangeActions
         );
         logger.Debug(
@@ -134,10 +134,7 @@ internal class Follower
                     logger.Info(followerClientId.ToString(), "FOLLOWER : No resources available to be assigned.");
                 }
 
-                foreach (var startAction in onChangeActions.OnStartActions)
-                {
-                    startAction.Invoke(self.AssignedResources.Any() ? self.AssignedResources : new List<string>());
-                }
+                localActivity.Start(onChangeActions, self.AssignedResources);
 
                 logger.Info(followerClientId.ToString(), $"FOLLOWER : State={self.ClientStatus} -> ACTIVE");
                 logger.Info(followerClientId.ToString(), "-------------- Activity started ---------------");

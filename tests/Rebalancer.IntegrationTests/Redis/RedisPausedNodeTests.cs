@@ -14,8 +14,8 @@ public sealed class RedisPausedNodeTests
 {
     [SkippableTheory]
     [MemberData(nameof(DockerSupport.RedisServers), MemberType = typeof(DockerSupport))]
-    public Task FollowerPausedPastExpiry_StopsAtFirstTickAfterResume(string image) =>
-        RunAsync(image, PausedNodeScenarios.FollowerPausedPastExpiry_StopsAtFirstTickAfterResume);
+    public Task FollowerPausedPastExpiry_StopsBeforeItResumes(string image) =>
+        RunAsync(image, PausedNodeScenarios.FollowerPausedPastExpiry_StopsBeforeItResumes);
 
     [SkippableTheory]
     [MemberData(nameof(DockerSupport.RedisServers), MemberType = typeof(DockerSupport))]
@@ -29,8 +29,8 @@ public sealed class RedisPausedNodeTests
 
     [SkippableTheory]
     [MemberData(nameof(DockerSupport.RedisServers), MemberType = typeof(DockerSupport))]
-    public Task CoordinatorStalledAfterGranting_StopsAtFirstTickAfterResume(string image) =>
-        RunAsync(image, PausedNodeScenarios.CoordinatorStalledAfterGranting_StopsAtFirstTickAfterResume);
+    public Task CoordinatorStalledAfterGranting_StartsNothingAfterResume(string image) =>
+        RunAsync(image, PausedNodeScenarios.CoordinatorStalledAfterGranting_StartsNothingAfterResume);
 
     [SkippableTheory]
     [MemberData(nameof(DockerSupport.RedisServers), MemberType = typeof(DockerSupport))]

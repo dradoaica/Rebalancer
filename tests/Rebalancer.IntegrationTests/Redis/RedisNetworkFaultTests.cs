@@ -46,4 +46,32 @@ public sealed class RedisNetworkFaultTests(ITestOutputHelper output)
             output.WriteLine
         );
     }
+
+    // ADR-0049 (PRB-0015)
+    [SkippableTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ANodeCutOffFromTheStore_StopsBeforeTheOthersTakeOver_AndRejoinsWhenHealed(bool cutTheCoordinator)
+    {
+        Skip.IfNot(DockerSupport.IsDockerAvailable(), "Docker is not available.");
+        await using var redis = new RedisBuilder(DockerSupport.RedisImage).Build();
+        await redis.StartAsync();
+        var group = "it-redis-cut-" + Guid.NewGuid().ToString("N");
+        string[] resources = ["r1", "r2", "r3", "r4", "r5", "r6",];
+        await RedisSeed.SeedResourceGroupAsync(redis.GetConnectionString(), group, resources);
+
+        await using var proxy = new TcpFaultProxy(redis.Hostname, redis.GetMappedPublicPort(6379));
+
+        await NetworkFaultScenarios.ANodeCutOffFromTheStore_StopsBeforeTheOthersTakeOver_AndRejoinsWhenHealed(
+            group,
+            resources,
+            proxy,
+            () => new RedisProvider(redis.GetConnectionString()),
+            () => new RedisProvider(proxy.Endpoint),
+            cutTheCoordinator,
+            TimeSpan.FromSeconds(5),
+            TimeSpan.FromSeconds(120),
+            output.WriteLine
+        );
+    }
 }

@@ -9,7 +9,6 @@ using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
-using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -81,7 +80,10 @@ internal sealed class LeaseCoordinatedProvider : IRebalancerProvider
         {
             if (started)
             {
-                throw new RebalancerException("Context already started");
+                throw new RebalancerException(
+                    aborted ? "The client gave up after an error; create a new client to start again"
+                        : "Context already started"
+                );
             }
 
             started = true;
@@ -89,21 +91,42 @@ internal sealed class LeaseCoordinatedProvider : IRebalancerProvider
 
         currentResourceGroup = resourceGroup;
         currentClientOptions = clientOptions;
-        if (onStarting != null)
+        try
         {
-            await onStarting(resourceGroup, clientId.ToString());
-        }
+            if (onStarting != null)
+            {
+                await onStarting(resourceGroup, clientId.ToString());
+            }
 
-        await clientService.CreateClientAsync(currentResourceGroup, clientId);
+            await clientService.CreateClientAsync(currentResourceGroup, clientId);
+        }
+        catch
+        {
+            lock (startLockObj)
+            {
+                started = false; // PRB-0016: nothing runs yet, so the host may try again
+            }
+
+            throw;
+        }
 
 #pragma warning disable CS4014 // Because this call is not awaited, execution of the current method continues before the call is completed
         mainTask = Task.Run(async () =>
             {
+                var resetPending = false;
                 while (!parentToken.IsCancellationRequested)
                 {
                     CancellationTokenSource childTaskCts = new();
                     try
                     {
+                        // PRB-0015: a reset that failed (the store was still down) is repeated before the roles start;
+                        // with its old record (Active, resources granted) this client would never be assigned again
+                        if (resetPending)
+                        {
+                            await ResetRecordAsync();
+                            resetPending = false;
+                        }
+
                         BlockingCollection<ClientEvent> clientEvents = new();
 
                         var leaderElectionTask = StartLeadershipTask(childTaskCts.Token, clientEvents);
@@ -112,7 +135,8 @@ internal sealed class LeaseCoordinatedProvider : IRebalancerProvider
                         while (!parentToken.IsCancellationRequested &&
                                !leaderElectionTask.IsCompleted &&
                                !roleTask.IsCompleted &&
-                               !clientEvents.IsCompleted)
+                               !clientEvents.IsCompleted &&
+                               !IsContactLost())
                         {
                             await WaitFor(TimeSpan.FromMilliseconds(100), parentToken);
                         }
@@ -123,12 +147,21 @@ internal sealed class LeaseCoordinatedProvider : IRebalancerProvider
                         // PRB-0010: the role task ends before any handler is stopped below; still running, it could start
                         // the handlers after the error path stopped them, and they would keep running. Only the role
                         // task starts handlers, so the leadership task is not waited for here: its lease calls take no
-                        // token and may run for a connect timeout, while no keep-alive is sent (awaited further down)
-                        await WhenEndedAsync(roleTask);
+                        // token and may run for a connect timeout, while no keep-alive is sent (awaited further down).
+                        // ADR-0049: a role that hangs in a store call is not waited for once contact is lost; it can no
+                        // longer run a handler then
+                        while (!roleTask.IsCompleted && !IsContactLost())
+                        {
+                            await Task.WhenAny(roleTask, Task.Delay(TimeSpan.FromMilliseconds(100)));
+                        }
+
+                        var contactLost = IsContactLost();
 
                         if (parentToken.IsCancellationRequested)
                         {
                             logger.Info(clientId.ToString(), "Context shutting down due to cancellation");
+                            // now, not after the leadership task, which may hang in a lease call (ADR-0049)
+                            InvokeOnStopForCleanStop(onChangeActions);
                         }
                         else
                         {
@@ -148,6 +181,14 @@ internal sealed class LeaseCoordinatedProvider : IRebalancerProvider
                                     onChangeActions
                                 );
                             }
+                            else if (contactLost)
+                            {
+                                NotifyOfError(
+                                    onChangeActions,
+                                    $"Shutdown because contact with the store was lost. Automatic restart is set to {clientOptions.AutoRecoveryOnError}",
+                                    null
+                                );
+                            }
                             else
                             {
                                 NotifyOfError(
@@ -164,48 +205,45 @@ internal sealed class LeaseCoordinatedProvider : IRebalancerProvider
                             else
                             {
                                 aborted = true; // gave up after an error: GetState reports Aborted (US-0021)
+                                _ = WhenEndedAsync(leaderElectionTask, roleTask); // observes a later fault
                                 break;
                             }
                         }
 
-                        if (!leaderElectionTask.IsFaulted)
+                        // ADR-0049: a call left behind may still write this client's record (e.g. Waiting), so both tasks end
+                        // before the record is reset below, or it could land on the new registration (PRB-0012). Not
+                        // covered: a write the driver gave up on that the network still delivers later. A task that
+                        // fails only now is logged, not thrown: the record must be reset all the same (PRB-0015)
+                        await WhenEndedAsync(leaderElectionTask, roleTask);
+                        foreach (var fault in new[]
+                                 {
+                                     leaderElectionTask.Exception, roleTask.Exception,
+                                 })
                         {
-                            await leaderElectionTask;
-                        }
-                        else
-                        {
-                            // avoid UNOBSERVED TASK EXCEPTION by accessing its Exception property
-                            _ = leaderElectionTask.Exception;
+                            if (fault != null)
+                            {
+                                logger.Error(clientId.ToString(), "Ended with an error", fault);
+                            }
                         }
 
-                        if (!roleTask.IsFaulted)
+                        if (contactLost)
                         {
-                            await roleTask;
+                            localActivity.MarkPending();
                         }
-                        else
-                        {
-                            // avoid UNOBSERVED TASK EXCEPTION by accessing its Exception property
-                            _ = roleTask.Exception;
-                        }
+
+                        store.Contact.Reset();
 
                         if (parentToken.IsCancellationRequested)
                         {
-                            // clean stop: the handlers stop before the record goes, so the coordinator reassigns only
-                            // resources nobody processes; this client id is never used again (ADR-0014)
-                            InvokeOnStopForCleanStop(onChangeActions);
+                            // clean stop: the handlers were stopped above, before the record goes, so the coordinator
+                            // reassigns only resources nobody processes; this client id is never used again (ADR-0014)
                             await clientService.DeleteClientAsync(clientId);
-                        }
-                        else if (clientService is IFencedClientService fenced)
-                        {
-                            // restart after an error (PRB-0005): the record is reused as a new registration would
-                            // write it, so a coordinator includes this client again
-                            await fenced.ResetClientAsync(clientId);
                         }
                         else
                         {
-                            // restart after an error with a custom client service: the record is reused
-                            // (Terminated -> Waiting) only if this client becomes the coordinator (PRB-0005)
-                            await clientService.SetClientStatusAsync(clientId, ClientStatus.Terminated);
+                            resetPending = true;
+                            await ResetRecordAsync();
+                            resetPending = false;
                         }
 
                         if (isCoordinator)
@@ -393,6 +431,16 @@ internal sealed class LeaseCoordinatedProvider : IRebalancerProvider
         localActivity.MarkPending();
     }
 
+    // For a restart after an error (PRB-0005): the record is reused as a new registration would write it, so a
+    // coordinator includes this client again. With a custom client service it is reused (Terminated -> Waiting) only if
+    // this client becomes the coordinator.
+    private Task ResetRecordAsync() =>
+        clientService is IFencedClientService fenced ? fenced.ResetClientAsync(clientId)
+            : clientService.SetClientStatusAsync(clientId, ClientStatus.Terminated);
+
+    // ADR-0049: only a node with an assignment has handlers to stop
+    private bool IsContactLost() => localActivity.IsAssigned && store.Contact.TryDeclareLost();
+
     // waits for the tasks without throwing: their faults are read (and reported) by the caller
     private static async Task WhenEndedAsync(params Task[] tasks)
     {
@@ -423,7 +471,7 @@ internal sealed class LeaseCoordinatedProvider : IRebalancerProvider
                             ClientId = clientId,
                             ResourceGroup = currentResourceGroup,
                         };
-                        var response = await TryAcquireLeaseAsync(request, token);
+                        var response = await WithRetriesAsync(() => leaseService.TryAcquireLeaseAsync(request), token);
                         if (response.Result == LeaseResult.Granted) // is now the Coordinator
                         {
                             RebalancerTelemetry.RecordElection(backend, currentResourceGroup);
@@ -472,15 +520,13 @@ internal sealed class LeaseCoordinatedProvider : IRebalancerProvider
         // lease renewal loop
         while (!token.IsCancellationRequested && !coordinatorToken.FencingTokenViolation)
         {
-            var response = await TryRenewLeaseAsync(
-                new RenewLeaseRequest
-                {
-                    ClientId = clientId,
-                    ResourceGroup = currentResourceGroup,
-                    FencingToken = lease.FencingToken,
-                },
-                token
-            );
+            RenewLeaseRequest request = new()
+            {
+                ClientId = clientId,
+                ResourceGroup = currentResourceGroup,
+                FencingToken = lease.FencingToken,
+            };
+            var response = await WithRetriesAsync(() => leaseService.TryRenewLeaseAsync(request), token);
             if (response.Result == LeaseResult.Granted)
             {
                 PostLeaderEvent(lease, coordinatorToken, clientEvents);
@@ -509,31 +555,16 @@ internal sealed class LeaseCoordinatedProvider : IRebalancerProvider
         }
     }
 
-    private async Task<LeaseResponse> TryAcquireLeaseAsync(AcquireLeaseRequest request, CancellationToken token)
+    // up to three tries, waiting 2s and then 4s between them
+    private async Task<LeaseResponse> WithRetriesAsync(Func<Task<LeaseResponse>> request, CancellationToken token)
     {
-        // up to three tries, waiting 2s and then 4s between them
         var delaySeconds = 2;
-        var response = await leaseService.TryAcquireLeaseAsync(request);
+        var response = await request();
         for (var retriesLeft = 2; retriesLeft > 0 && response.Result == LeaseResult.TransientError; retriesLeft--)
         {
             await WaitFor(TimeSpan.FromSeconds(delaySeconds), token);
             delaySeconds *= 2;
-            response = await leaseService.TryAcquireLeaseAsync(request);
-        }
-
-        return response;
-    }
-
-    private async Task<LeaseResponse> TryRenewLeaseAsync(RenewLeaseRequest request, CancellationToken token)
-    {
-        // up to three tries, waiting 2s and then 4s between them
-        var delaySeconds = 2;
-        var response = await leaseService.TryRenewLeaseAsync(request);
-        for (var retriesLeft = 2; retriesLeft > 0 && response.Result == LeaseResult.TransientError; retriesLeft--)
-        {
-            await WaitFor(TimeSpan.FromSeconds(delaySeconds), token);
-            delaySeconds *= 2;
-            response = await leaseService.TryRenewLeaseAsync(request);
+            response = await request();
         }
 
         return response;
@@ -593,13 +624,9 @@ internal sealed class LeaseCoordinatedProvider : IRebalancerProvider
             {
                 // take the most recent event, if multiple are queued up then we only need the latest
                 ClientEvent? clientEvent = null;
-                while (clientEvents.Any())
+                while (clientEvents.TryTake(out var queuedEvent))
                 {
-                    try
-                    {
-                        clientEvent = clientEvents.Take(token);
-                    }
-                    catch (OperationCanceledException) { }
+                    clientEvent = queuedEvent;
                 }
 
                 // if there was an event then call the appropriate role beahvaiour
@@ -630,7 +657,8 @@ internal sealed class LeaseCoordinatedProvider : IRebalancerProvider
                 }
                 else
                 {
-                    await WaitFor(TimeSpan.FromSeconds(1), token);
+                    // short, so a keep-alive is not late by it (ADR-0049); it was 1 s before 7.1
+                    await WaitFor(TimeSpan.FromMilliseconds(100), token);
                 }
             }
         }
