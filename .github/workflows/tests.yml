@@ -103,5 +103,5 @@ jobs:
       - name: ZooKeeper Smoke Tests
         run: >-
           dotnet test tests/Rebalancer.IntegrationTests -c Release --no-build
-          --filter "FullyQualifiedName~ZooKeeper.SingleClientTests|FullyQualifiedName~ZooKeeper.AclTests|FullyQualifiedName~ZooKeeper.BarrierOwnershipTests|FullyQualifiedName~ZooKeeper.ZooKeeperTelemetryTests"
+          --filter "FullyQualifiedName~ZooKeeper.SingleClientTests|FullyQualifiedName~ZooKeeper.AclTests|FullyQualifiedName~ZooKeeper.BarrierOwnershipTests|FullyQualifiedName~ZooKeeper.ZooKeeperTelemetryTests|FullyQualifiedName~ZooKeeper.NetworkFaultTests.ANodeJoiningWhileAnotherStarts"
           --logger "console;verbosity=normal"

@@ -1,10 +1,10 @@
 ---
 id: PRB-0018
-status: Root cause identified
+status: Closed
 date: 2026-12-29
 opened: 2026-12-29
 owner: "dradoaica"
-approved-by: [ ]            # closure review; set by a human only
+approved-by: [ "dradoaica" ]            # closure review; set by a human only (dradoaica, in session 2026-12-29)
 severity: "High"
 depends-on: [ "ADR-0003", "CR-0020" ]
 ---
@@ -38,7 +38,7 @@ A follower read the status when it set its watch, but did not act on it. At its 
 
 ### Contributing factors
 
-- The test that shows it runs once per CI run at most, and fails rarely.
+- The test that shows it fails rarely, and runs only locally: the ZooKeeper smoke job in CI leaves out the network-fault tests.
 
 ## Corrective actions
 
@@ -60,7 +60,10 @@ Before 7.1: start or stop any node of the group; the next rebalance reaches ever
 
 ## Closure
 
-Released in 7.1.0 on 2026-12-29 (CR-0020). Open until dradoaica reviews the closure.
+- **Closed:** 2026-12-29, closure reviewed and approved by dradoaica; fixed in 7.1.0 (CR-0020).
+- **Resolution summary:** in global-barrier mode, a new follower that began to watch the status after the coordinator had commanded the stop never confirmed it, and the group stood still. Since 7.1.0 it responds to a stop that it finds pending.
+- **Preventive action verification:** `GlobalBarrierFollowerTests.ANewFollower_ConfirmsOnlyAStopThatIsAlreadyPending` ran in "Tests" on `e63b7d7` and again in the release run; it fails without the fix. The slow, lossy network test passed 60 of 60 runs locally, against 2 failures in 28 before. Agent governance: N/A as drafted (a code defect).
+- **What remains:** that this defect caused each of those failures is likely, not proven. The lossy network test for ZooKeeper runs only locally.
 
 ## Sources
 

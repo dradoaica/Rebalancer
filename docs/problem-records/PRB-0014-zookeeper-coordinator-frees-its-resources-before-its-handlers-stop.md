@@ -1,10 +1,10 @@
 ---
 id: PRB-0014
-status: Root cause identified
+status: Closed
 date: 2026-12-29
 opened: 2026-12-29
 owner: "dradoaica"
-approved-by: [ ]            # closure review; set by a human only
+approved-by: [ "dradoaica" ]            # closure review; set by a human only (dradoaica, in session 2026-12-29)
 severity: "High"
 depends-on: [ "ADR-0003", "ADR-0038", "CR-0020" ]
 ---
@@ -61,7 +61,10 @@ Before 7.1: keep stop handlers short.
 
 ## Closure
 
-Released in 7.1.0 on 2026-12-29 (CR-0020). Open until dradoaica reviews the closure.
+- **Closed:** 2026-12-29, closure reviewed and approved by dradoaica; fixed in 7.1.0 (CR-0020).
+- **Resolution summary:** a ZooKeeper coordinator closed its session before its stop handlers ran, which freed its resources for other nodes while it still processed them. Since 7.1.0 both modes stop the handlers first and close the session afterwards.
+- **Preventive action verification:** `ZooKeeperStopOrderTests.ACoordinator_StopsItsHandlersBeforeItClosesTheSession`, in both modes, ran in "Tests" on `e63b7d7` and again in the release run. Agent governance: N/A as drafted (a code defect).
+- **What remains:** none.
 
 ## Sources
 

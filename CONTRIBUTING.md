@@ -47,8 +47,9 @@ CI ([ADR-0041](docs/adrs/0041-publish-on-a-github-release-after-the-integration-
 `.github/workflows/tests.yml` runs the build, the unit tests, the dependency scan
 (`scripts/check-vulnerable-packages.sh`, which fails on High or Critical), the integration tests without ZooKeeper and
 a ZooKeeper smoke run on every pull request and push to `main`. The smoke run starts the README's three-node ensemble
-and runs `SingleClientTests`, `AclTests`, `BarrierOwnershipTests` and `ZooKeeperTelemetryTests`; it is required since
-7.0.0 (four green runs in a row, CR-0018). The other ZooKeeper suites stay manual.
+and runs `SingleClientTests`, `AclTests`, `BarrierOwnershipTests`, `ZooKeeperTelemetryTests` and, of
+`NetworkFaultTests`, only `ANodeJoiningWhileAnotherStarts_…` (PRB-0019); it is required since 7.0.0 (four green runs in
+a row, CR-0018). The other ZooKeeper suites stay manual.
 
 Releasing: a push to `main` publishes nothing. Packages are published by `.github/workflows/release.yml` when a person
 publishes a GitHub release whose tag is `v<Version>` of `src/Directory.Build.props`; the workflow checks the tag, runs

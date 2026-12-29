@@ -1,10 +1,10 @@
 ---
 id: PRB-0021
-status: Root cause identified
+status: Closed
 date: 2026-12-29
 opened: 2026-12-29
 owner: "dradoaica"
-approved-by: [ ]            # closure review; set by a human only
+approved-by: [ "dradoaica" ]            # closure review; set by a human only (dradoaica, in session 2026-12-29)
 severity: "High"
 depends-on: [ "ADR-0003", "ADR-0028", "CR-0020" ]
 ---
@@ -60,7 +60,10 @@ Before 7.1: restart the client that logs the postponed start.
 
 ## Closure
 
-Released in 7.1.0 on 2026-12-29 (CR-0020). Open until dradoaica reviews the closure.
+- **Closed:** 2026-12-29, closure reviewed and approved by dradoaica; fixed in 7.1.0 (CR-0020).
+- **Resolution summary:** a ZooKeeper client that changed role while disconnected stayed suspended after the connection was back, and held resources without processing them. Since 7.1.0 a new role ends the suspension of the previous one.
+- **Preventive action verification:** `GlobalBarrierFollowerTests.AClientThatChangesRoleWhileDisconnected_StartsItsHandlers`, for both roles, ran in "Tests" on `e63b7d7` and again in the release run; it fails without the fix. Agent governance: N/A as drafted (a code defect).
+- **What remains:** shown in unit tests only, not on a real ensemble.
 
 ## Sources
 

@@ -43,6 +43,10 @@ depends-on: [ ]             # identifiers, e.g., [CR-0007, ADR-0003]
 
 - {e.g., missing test, operational gap, design debt}
 
+### Other backends
+
+{Do SQL Server, PostgreSQL, Redis, and ZooKeeper (both modes) have the same defect? What was checked, per backend.}
+
 ## Corrective actions
 
 | Action | Owner | Status |

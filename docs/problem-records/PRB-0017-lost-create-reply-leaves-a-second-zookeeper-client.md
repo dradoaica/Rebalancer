@@ -1,10 +1,10 @@
 ---
 id: PRB-0017
-status: Root cause identified
+status: Closed
 date: 2026-12-29
 opened: 2026-12-29
 owner: "dradoaica"
-approved-by: [ ]            # closure review; set by a human only
+approved-by: [ "dradoaica" ]            # closure review; set by a human only (dradoaica, in session 2026-12-29)
 severity: "Medium"
 depends-on: [ "ADR-0003", "CR-0020" ]
 ---
@@ -59,7 +59,10 @@ Before 7.1: restart the node that owns the extra znode.
 
 ## Closure
 
-Released in 7.1.0 on 2026-12-29 (CR-0020). Open until dradoaica reviews the closure.
+- **Closed:** 2026-12-29, closure reviewed and approved by dradoaica; fixed in 7.1.0 (CR-0020).
+- **Resolution summary:** when the reply to a client's registration was lost, the retry created a second znode, and the group kept a client that never answers. Since 7.1.0 the client deletes every other client znode of its own session after a retried create.
+- **Preventive action verification:** `BarrierOwnershipTests.AClientWhoseCreateReplyIsLost_LeavesNoSecondZnode` ran against a real ensemble in the ZooKeeper smoke job of "Tests" on `e63b7d7` and again in the release run. Agent governance: N/A as drafted (a code defect).
+- **What remains:** none.
 
 ## Sources
 

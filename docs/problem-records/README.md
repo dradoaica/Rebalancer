@@ -31,6 +31,8 @@ Copy the front matter from `problem-record-template.md` and keep every key.
   cites nothing missing from it.
 - Only a human sets `approved-by`.
 - Binding statuses take effect only once merged to the shared trunk.
+- Say under the root cause whether the other backends have the same defect (`Other backends` in the template): PRB-0012
+  and PRB-0019 were the same mistake, fixed for one kind of backend at a time.
 
 ## Statuses (meaning)
 

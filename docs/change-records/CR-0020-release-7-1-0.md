@@ -145,6 +145,7 @@ Filled in on 2026-12-29, after the release:
     - A slow start handler on SQL Server, PostgreSQL and Redis (item 4 of ADR-0049): a new decision record if wanted.
     - `Microsoft.Data.SqlClient` 8.0, `Npgsql` 11 and the .NET 11 package line: out of scope; an ADR each if wanted.
     - Not rehearsed or tested, as accepted: the rollback to 7.0.1, and a group with 7.0 and 7.1 nodes.
+    - PRB-0014 to PRB-0021 closed on 2026-12-29, approved by dradoaica (in session).
 
 ## Sources
 

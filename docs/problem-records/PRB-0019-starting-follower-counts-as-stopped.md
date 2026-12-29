@@ -1,10 +1,10 @@
 ---
 id: PRB-0019
-status: Root cause identified
+status: Closed
 date: 2026-12-29
 opened: 2026-12-29
 owner: "dradoaica"
-approved-by: [ ]            # closure review; set by a human only
+approved-by: [ "dradoaica" ]            # closure review; set by a human only (dradoaica, in session 2026-12-29)
 severity: "High"
 depends-on: [ "ADR-0003", "PRB-0012", "CR-0020" ]
 ---
@@ -52,8 +52,8 @@ The znode says "stopped" but not for which rebalance, and the follower withdrew 
 
 ## Preventive measures
 
-- **Agent Governance:** N/A: a code defect, found by an existing test and by reading the code.
-- **Tests / automation:** `GlobalBarrierFollowerTests`; `NetworkFaultTests.ANodeJoiningWhileAnotherStarts_NeverProcessesItsResources` on a real ensemble, in both modes.
+- **Agent Governance:** the problem record template asks whether the other backends have the same defect.
+- **Tests / automation:** `GlobalBarrierFollowerTests`; `NetworkFaultTests.ANodeJoiningWhileAnotherStarts_NeverProcessesItsResources` on a real ensemble, in both modes; part of the ZooKeeper smoke job.
 - **Monitoring / alerts:** none.
 - **Runbooks / docs:** 7.1.0 release notes; the safety table of the architecture overview; the algorithm in `src/Rebalancer.ZooKeeper/README.md`, which described the wrong order; `docs/tlaplus/README.md`.
 
@@ -63,7 +63,11 @@ Before 7.1: use the resource-barrier mode, which has a barrier for each resource
 
 ## Closure
 
-Released in 7.1.0 on 2026-12-29 (CR-0020). Open until dradoaica reviews the closure.
+- **Closed:** 2026-12-29, closure reviewed and approved by dradoaica; fixed in 7.1.0 (CR-0020).
+- **Resolution summary:** in global-barrier mode, a follower's "stopped" znode was still there while its start handlers ran, so the next rebalance took it for a confirmation and two nodes processed one resource. Since 7.1.0 the follower withdraws the znode and checks that its grant is current before its handlers start.
+- **Preventive action verification:** `GlobalBarrierFollowerTests` ran in "Tests" on `e63b7d7` and again in the release run. `NetworkFaultTests.ANodeJoiningWhileAnotherStarts_NeverProcessesItsResources` passed locally in both modes on a real ensemble; the same sequence overlapped in 2 of 2 runs of 7.0.1.
+- **What remains:** every node of the group must run 7.1; a 7.0 follower keeps the defect. ZooKeeper's own steps are still not modelled in TLA+.
+- **Decided by dradoaica at this review:** PRB-0012 was the same mistake in the other backends, and its fix did not look at ZooKeeper; PRB-0015 is the same pattern the other way round (ADR-0028 closed the gap for ZooKeeper only). The problem record template now asks for the other backends, and the ZooKeeper smoke job runs the integration test.
 
 ## Sources
 

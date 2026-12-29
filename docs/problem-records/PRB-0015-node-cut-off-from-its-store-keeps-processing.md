@@ -1,10 +1,10 @@
 ---
 id: PRB-0015
-status: Root cause identified
+status: Closed
 date: 2026-12-29
 opened: 2026-12-29
 owner: "dradoaica"
-approved-by: [ ]            # closure review; set by a human only
+approved-by: [ "dradoaica" ]            # closure review; set by a human only (dradoaica, in session 2026-12-29)
 severity: "High"
 depends-on: [ "ADR-0021", "ADR-0029", "CR-0020" ]
 ---
@@ -58,7 +58,7 @@ The handlers were stopped only when a store call failed. A hanging call does not
 
 ## Preventive measures
 
-- **Agent Governance:** N/A: a design gap found by reading the code.
+- **Agent Governance:** the problem record template asks whether the other backends have the same defect (PRB-0019).
 - **Tests / automation:** `StoreContactTests`; `ANodeCutOffFromTheStore_…` in the three `*NetworkFaultTests` with a real store.
 - **Monitoring / alerts:** `OnAborted` now reports the lost contact.
 - **Runbooks / docs:** README: stop handlers must finish within about a third of the expiry.
@@ -70,7 +70,10 @@ Before 7.1: an expiry longer than the driver's timeouts. A process that is pause
 
 ## Closure
 
-Released in 7.1.0 on 2026-12-29 (CR-0020). Open until dradoaica reviews the closure.
+- **Closed:** 2026-12-29, closure reviewed and approved by dradoaica; fixed in 7.1.0 (CR-0020).
+- **Resolution summary:** when the store calls of a SQL Server, PostgreSQL or Redis node hung, the node stopped its handlers only when the driver gave up, long after other nodes had taken over. Since 7.1.0 the client loop stops them itself two thirds of the expiry after the last contact (ADR-0049), and resets the client's record before it takes part again.
+- **Preventive action verification:** `StoreContactTests`, and `ANodeCutOffFromTheStore_StopsBeforeTheOthersTakeOver_AndRejoinsWhenHealed` against SQL Server, PostgreSQL and Redis, ran in "Tests" on `e63b7d7` and again in the release run. The integration test failed on 7.0.1's code. The README has the limit for stop handlers.
+- **What remains:** if the store is lost while a handler runs, the deadline starts when the handler returns (ADR-0049, item 4), so a handler longer than about a third of the expiry can still overlap with another node, though no longer than in 7.0.1. A paused process keeps the window that ADR-0021 accepts.
 
 ## Sources
 
