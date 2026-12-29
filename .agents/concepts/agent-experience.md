@@ -1,14 +1,9 @@
 # Agent Experience (AgentEx) & Context Management
 
-Agent Experience (AgentEx) focuses on optimizing the environment in which agents operate to maximize reliability, reduce
-hallucination, and ensure efficient execution.
+AgentEx optimizes the environment agents work in, to raise reliability and reduce hallucination. Its scarcest resource
+is context: irrelevant, redundant, or outdated information ("context pollution") degrades performance.
 
-## Context Management
-
-Context is the most precious resource in an agentic workflow. "Context Pollution" occurs when the agent's context window
-is filled with irrelevant, redundant, or outdated information, leading to degraded performance.
-
-### Guidelines for Context Pruning
+## Context pruning
 
 1. **Relevance Filtering**: Before providing a large file or dataset to an agent, prune it to the sections relevant to
    the task.

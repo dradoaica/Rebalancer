@@ -15,5 +15,5 @@ To bootstrap the product under the Co-Governed Agentic SDLC:
 2. Draft the governance artifacts the specs imply, each under its persona and template: user stories (`Draft`) in
    `docs/user-stories/`, decision records (`Proposed`) in `docs/adrs/`, and threat models (`Draft`) in
    `docs/threat-models/` where security posture is affected.
-3. Surface the drafts for human review. Implementation starts only after the gates in `.agents/AGENTS.md` pass
-   (`Accepted` decision records, `Ready` user stories).
+3. Surface the drafts for human review. Implementation starts only once decision records are `Accepted` and user stories
+   are `Ready`, as the gates in `.agents/AGENTS.md` require.

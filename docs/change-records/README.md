@@ -10,7 +10,7 @@ Use the template:
 
 - `CR-NNNN-kebab-case-title.md` (e.g., `CR-0001-rotate-db-credentials.md`); front matter `id`: `CR-NNNN`.
 - `NNNN` is the next free number on the **shared trunk**, never reused (see
-  `.agents/protocols/multi-human-collaboration.md`).
+  `.agents/protocols/artifact-coordination.md`).
 
 ### Renumbering of 2026-10-19
 

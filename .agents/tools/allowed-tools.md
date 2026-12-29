@@ -10,6 +10,8 @@ Applies to all AI agents operating in this repository.
   file after listing a directory).
 - If the human explicitly authorizes a tool in the current session, the agent may use it **only for that session** and
   must note that authorization in the response `Sources` block.
+- **Adding a tool:** state its allowed and forbidden operations, whether it needs human approval, and what the agent
+  reports back.
 
 ## Allow-list
 

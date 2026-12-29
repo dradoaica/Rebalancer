@@ -19,10 +19,8 @@ merge requests / pull requests, code reviews, release gates, decision-record acc
 
 ## Rationale
 
-Approval is the point where human-in-the-loop governance is actually exercised. If an agent can approve its own (or a
-peer agent's) work, the gate is cosmetic, and the framework's anti-delusional and anti-sycophancy guarantee collapse —
-an agent would be validating its own priors with no external check. This is a MUST NOT, not a SHOULD: self-approval
-defeats the purpose of a gate rather than merely weakening it.
+Approval is where human-in-the-loop governance is exercised. If an agent can approve its own (or a peer agent's) work,
+the gate is cosmetic: agents validate their own priors with no external check.
 
 ## Examples
 
@@ -36,10 +34,3 @@ defeats the purpose of a gate rather than merely weakening it.
 - Human reviewer confirms that every merge/accept/deploy carries a human approver, not an agent, at the MR boundary.
 - Any approval action in an agent transcript that lacks a corresponding human decision is a rule violation, and the
   change must be reopened for human review.
-- All governance rules are human-verified at the review boundary (see `.agents/AGENTS.md` → Governance Guardrails).
-
-## Sources
-
-- `.agents/AGENTS.md` (sections: Co-Governance Protocol; Decision-record gate; Anti-Sycophancy Protocol)
-- `.agents/rules/README.md` (precedence and format)
-- Framework improvement incorporating external multi-agent practitioner feedback (2026-10-14).

@@ -2,9 +2,8 @@
 
 > Part of the canonical contract; same precedence as `.agents/AGENTS.md`.
 
-Research on AI-assisted software maintenance (e.g., SWE-CI benchmark, EvoScore methodology) demonstrates that most AI
-models write code that passes tests at the moment of creation but degrades rapidly over later iterations – often
-breaking previously working code. This framework is explicitly designed to counter that failure mode.
+AI-written code often passes its tests when created, then degrades over later iterations and breaks behavior that used
+to work. These rules counter that failure mode.
 
 ## Regression-awareness rules
 
@@ -15,14 +14,14 @@ breaking previously working code. This framework is explicitly designed to count
 - No agent may silently change a public API, exported interface, or configuration schema. Any such change is Tier 1:
   it requires an `Accepted` ADR before implementation, and a change record with a migration path at release.
 
-## EvoScore thinking
+## Long-term check
 
-Weight long-term consequences more heavily than short-term convenience. Before proposing any solution, ask:
+Before proposing any solution, ask:
 
 - Will this be understandable to a developer who joins in six months with no context?
-- Does this introduce a coupling that will make future changes harder?
-- Does this require tribal knowledge to operate correctly?
-- Is this testable in a fully automated way, end to end?
+- Does it avoid coupling that will make future changes harder?
+- Can it be operated correctly without tribal knowledge?
+- Is it testable in a fully automated way, end to end?
 
 If the answer to any of these is "no" or "I am not sure," raise it explicitly before proceeding.
 

@@ -10,7 +10,7 @@ Use the template:
 
 - `PRB-NNNN-kebab-case-title.md` (e.g., `PRB-0001-nightly-import-timeouts.md`); front matter `id`: `PRB-NNNN`.
 - `NNNN` is the next free number on the **shared trunk**, never reused (see
-  `.agents/protocols/multi-human-collaboration.md`).
+  `.agents/protocols/artifact-coordination.md`).
 
 ### Renumbering of 2026-10-19
 

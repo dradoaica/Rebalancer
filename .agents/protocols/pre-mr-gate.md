@@ -2,9 +2,9 @@
 
 > Part of the canonical contract; same precedence as `.agents/AGENTS.md`.
 
-Opening an MR is where Coding and Testing meet. An agent may open an MR only after all applicable checks below pass.
-Use an equivalent control when appropriate; if a check or tool does not apply or is unavailable, record `N/A` with a
-rationale and get human acceptance. This does not waive any other applicable quality or security requirement.
+An agent may open an MR only after all applicable checks below pass. Use an equivalent control when appropriate; if a
+check or tool does not apply or is unavailable, record `N/A` with a rationale and get human acceptance. This does not
+waive any other applicable quality or security requirement.
 
 1. **Full test suite** green, when applicable.
 2. **Regression tests** green (behavior-contract tests, not just the new feature's tests), when applicable.
@@ -15,7 +15,7 @@ rationale and get human acceptance. This does not waive any other applicable qua
 5. **Tier check** – the MR/PR states its tier, and the diff matches it. If the diff touches a "Tier 1 by default" area
    (`.agents/AGENTS.md` → Tier classification rules) without an `Accepted` decision record cited, the MR is not opened.
 6. **Governance check** green – `python3 -I scripts/govern_check.py` (add `--base <shared trunk>` when the diff
-   touches `docs/`) reports no findings, or each finding is fixed or accepted as `N/A` by a human
+   touches `docs/` or a dependency file) reports no findings, or each finding is fixed or accepted as `N/A` by a human
    (`.agents/rules/02-governance-checks.md`).
 7. **Independent review** (Tier 1–2) – a reviewer with no shared context has challenged the change, and the MR/PR
    description carries the result (see below). Run this last, so the reviewer sees the final change.
@@ -26,7 +26,7 @@ The agent that wrote a change cannot be the one to find what it wrongly believes
 the first time, can.
 
 1. **Isolate the reviewer.** Start a separate agent under `.agents/agents/independent-reviewer.md`, with its model
-   class and effort from `.agents/protocols/multi-agent-orchestration.md` → Model assignment. If the author ran on the
+   class and effort from `.agents/protocols/orchestrator-duties.md` → Model assignment. If the author ran on the
    reviewer's default model, override it with another model of the required class when one is available. If the tool
    cannot start a reviewer, the human opens a new session with no history. Reviewing in the same session does not
    count. The author changes nothing while the reviewer runs, or the reviewer gets its own worktree
@@ -54,7 +54,6 @@ not replace human review (`.agents/rules/00-no-self-approval.md`).
 
 ## Who approves
 
-The agent that produced the change **must not** approve or merge the resulting MR (`.agents/AGENTS.md` → Co-Governance
-Protocol, and `.agents/rules/00-no-self-approval.md`). Under concurrency, only the orchestrator opens the MR
-after integrating isolated per-agent branches (see `.agents/protocols/multi-agent-orchestration.md` → Execution
-isolation).
+The agent that produced the change **must not** approve or merge the resulting MR
+(`.agents/rules/00-no-self-approval.md`). Under concurrency, only the orchestrator opens the MR, after integrating the
+isolated per-agent branches (`.agents/rules/01-execution-isolation.md`).

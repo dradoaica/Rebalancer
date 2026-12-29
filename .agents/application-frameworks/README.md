@@ -12,9 +12,9 @@ the matching subdirectory.
 
 - One subdirectory per framework or major variant.
 - Prefer small, scannable files: naming, layering, DI, error handling, testing expectations, and antipatterns.
-- An empty subdirectory means **no written standard yet** and is **not applicable**: ignore it unless the task's
-  code targets that framework. Then follow the approved specs and the existing code's conventions, note the gap once
-  in your summary, and draft standards only when the human asks.
+- A missing or empty subdirectory means **no written standard yet**. If the task's code targets that framework, follow
+  the approved specs and the existing code's conventions, note the gap once in your summary, and draft standards only
+  when the human asks.
 
 ## Authority
 

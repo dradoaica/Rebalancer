@@ -251,6 +251,21 @@ class GovernCheckTest(Fixture):
                 self.write(ADR_PATH, text.replace('approved-by: [ "alice" ]', f'approved-by: [ "{approver}" ]'))
                 self.assertEqual(self.checks(), {"GOV-07"})
 
+    def test_gov07_model_name_is_not_an_approver(self) -> None:
+        text = (self.root / ADR_PATH).read_text(encoding="utf-8")
+        for approver in ("claude-opus", "Claude Opus 5.6", "@claude-code", "claude-3-5-sonnet", "gpt-5", "gemini-cli",
+                         "copilot"):
+            with self.subTest(approver=approver):
+                self.write(ADR_PATH, text.replace('approved-by: [ "alice" ]', f'approved-by: [ "{approver}" ]'))
+                self.assertEqual(self.checks(), {"GOV-07"})
+
+    def test_gov07_person_named_like_a_model_may_approve(self) -> None:
+        text = (self.root / ADR_PATH).read_text(encoding="utf-8")
+        for approver in ("claude", "@claude", "claude-monet", "claude75", "claude-75", "gemini-fan"):
+            with self.subTest(approver=approver):
+                self.write(ADR_PATH, text.replace('approved-by: [ "alice" ]', f'approved-by: [ "{approver}" ]'))
+                self.assertEqual(self.checks(), set())
+
     def test_gov07_placeholder_is_ignored_before_approval(self) -> None:
         self.edit(STORY_PATH, "status: Ready", "status: Draft")
         self.edit(STORY_PATH, 'approved-by: [ "alice" ]', 'approved-by: [ "TBD" ]')
@@ -361,8 +376,8 @@ class GovernCheckTest(Fixture):
 
 
 @unittest.skipUnless(shutil.which("git"), "git is not installed")
-class ImmutabilityTest(Fixture):
-    """GOV-10 needs a git history, so these fixtures are committed first."""
+class BaseComparisonTest(Fixture):
+    """GOV-10 and GOV-13 need a git history, so these fixtures are committed first."""
 
     def setUp(self) -> None:
         super().setUp()
@@ -403,6 +418,22 @@ class ImmutabilityTest(Fixture):
     def test_gov10_rejects_option_as_ref(self) -> None:
         with self.assertRaises(govern_check.UsageError):
             govern_check.run_checks(self.root, base="--output=x")
+
+    def test_gov13_lists_changed_dependency_files_only(self) -> None:
+        self.assertEqual(govern_check.dependency_changes(self.root, "HEAD"), [])
+        self.write("api/package.json", "{}\n")
+        self.write("requirements-dev.txt", "x\n")
+        self.write("notes.txt", "x\n")
+        self.git("add", "api/package.json")
+        self.assertEqual(govern_check.dependency_changes(self.root, "HEAD"),
+                         ["api/package.json", "requirements-dev.txt"])
+
+    def test_gov13_is_a_note_not_a_finding(self) -> None:
+        self.write("go.mod", "module x\n")
+        errors = io.StringIO()
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(errors):
+            self.assertEqual(govern_check.main(["--root", str(self.root), "--base", "HEAD"]), 0)
+        self.assertIn("GOV-13 go.mod", errors.getvalue())
 
 
 class DriftTest(unittest.TestCase):

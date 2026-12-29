@@ -22,8 +22,6 @@ Imported skills follow `.agents/rules/10-imported-assets.md`; their provenance i
 - **`ponytail-audit`** (`.agents/skills/ponytail-audit/SKILL.md`): Repository-wide quality, scalability, and debt audit.
 - **`ponytail-debt`** (`.agents/skills/ponytail-debt/SKILL.md`): Harvests shortcut/deferral comments into an auditable
   technical debt ledger.
-- **`ponytail-gain`** (`.agents/skills/ponytail-gain/SKILL.md`): Empirical benchmark scoreboard display.
-- **`ponytail-help`** (`.agents/skills/ponytail-help/SKILL.md`): Reference card for commands and configurations.
 - **`ub-mode`** (`.agents/skills/ub-mode/SKILL.md`): Make it Work (TDD, domain modeling), Make it Right (root causes,
   CRAP / duplication / mutation gates, refactoring), Follow Practice (log, cleanup, small ordered commits).
 
@@ -42,13 +40,13 @@ When two skills cover the same concern (for example, two coding modes), only one
 
 `.agents/skills/` is the only copy of each skill. Tools load it in one of three ways:
 
-| How                                         | Tools                                                                                                                   |
-|---------------------------------------------|-------------------------------------------------------------------------------------------------------------------------|
-| Native: scans `.agents/skills/`             | OpenAI Codex, Gemini CLI, GitHub Copilot, OpenCode, Cursor, Windsurf (now Devin Desktop), Roo Code, Zed (trusted trees) |
-| Symlink `.claude/skills` → `.agents/skills` | Claude Code; also Cline, which reads `.claude/skills/`                                                                  |
-| Symlink `.kiro/skills` → `.agents/skills`   | Kiro (symlink support is not documented – unverified)                                                                   |
-| Symlink `.grok/skills` → `.agents/skills`   | Grok Build (xAI CLI; symlink support is not documented – unverified)                                                    |
-| Manual (no skill discovery found in docs)   | Aider, Sourcegraph Cody, Amazon Q Developer (IDE), JetBrains Junie                                                      |
+| How                                         | Tools                                                                                                                                   |
+|---------------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------|
+| Native: scans `.agents/skills/`             | OpenAI Codex, Gemini CLI, GitHub Copilot, OpenCode, Cursor, Windsurf (now Devin Desktop), Zed (trusted trees); Antigravity (unverified) |
+| Symlink `.claude/skills` → `.agents/skills` | Claude Code; also Cline, which reads `.claude/skills/`                                                                                  |
+| Symlink `.kiro/skills` → `.agents/skills`   | Kiro (symlink support is not documented – unverified)                                                                                   |
+| Symlink `.grok/skills` → `.agents/skills`   | Grok Build (xAI CLI; symlink support is not documented – unverified)                                                                    |
+| Manual (no skill discovery found in docs)   | Aider, JetBrains Junie                                                                                                                  |
 
 In the manual case, when the human names a skill (e.g., `/ub-mode`), read `.agents/skills/<name>/SKILL.md` in full and
 follow it. On Windows, clone with `git config core.symlinks true` (and Developer Mode or admin rights) so the symlink
@@ -58,7 +56,7 @@ works; otherwise Claude Code, Cline, Kiro, and Grok Build fall back to the manua
 
 | Skill(s)                     | Source                                                                | Version                                  | License | Imported   |
 |------------------------------|-----------------------------------------------------------------------|------------------------------------------|---------|------------|
-| `ponytail`, `ponytail-*` (6) | [DietrichGebert/ponytail](https://github.com/DietrichGebert/ponytail) | 09c434ab73ca43761c5d8b0c5d341926c2fba710 | MIT     | 2026-10-17 |
+| `ponytail`, `ponytail-*` (4) | [DietrichGebert/ponytail](https://github.com/DietrichGebert/ponytail) | 09c434ab73ca43761c5d8b0c5d341926c2fba710 | MIT     | 2026-10-17 |
 | `ub-mode`                    | [unclebob/ub-mode](https://github.com/unclebob/ub-mode)               | 3da62bf3fcfd2034de41f30d920d2739e566171f | MIT     | 2026-10-29 |
 
 ## Skill file requirements

@@ -5,28 +5,22 @@
 Vendor adapter files must defer to `.agents/AGENTS.md`. They may add platform-specific mechanics (e.g., tool bindings,
 model selection), never contradictory governance.
 
-| Vendor file                            | Tool                                                    | How `.agents/AGENTS.md` gets loaded               |
-|----------------------------------------|---------------------------------------------------------|---------------------------------------------------|
-| `AGENTS.md` (repository root)          | Codex, OpenCode, Grok Build, and similar                | Agent reads it (explicit first step)              |
-| `GEMINI.md` (repository root)          | Gemini CLI; `@` imports `.gemini/GEMINI.md`             | Automatic, via `.gemini/GEMINI.md`                |
-| `.gemini/GEMINI.md`                    | Gemini CLI modular context                              | Automatic (`@../.agents/AGENTS.md` import)        |
-| `.github/copilot-instructions.md`      | GitHub Copilot (VS Code and others)                     | Agent reads it (explicit first step)              |
-| `.claude/CLAUDE.md`                    | Claude Code                                             | Automatic (`@../.agents/AGENTS.md` import)        |
-| `.cursor/rules/co-governed-a-sdlc.mdc` | Cursor (`alwaysApply` rule)                             | Agent reads it (explicit first step)              |
-| `.windsurfrules`                       | Windsurf Cascade                                        | Agent reads it (explicit first step)              |
-| `.clinerules`                          | Cline & Roo Code                                        | Agent reads it (explicit first step)              |
-| `.junie/guidelines.md`                 | JetBrains Junie / AI Assistant                          | Agent reads it (explicit first step)              |
-| `.amazonq/rules/project-rules.md`      | Amazon Q Developer                                      | Agent reads it (explicit first step)              |
-| `.kiro/steering/co-governed-a-sdlc.md` | Kiro (IDE and CLI; successor to Amazon Q Developer CLI) | Automatic (`#[[file:.agents/AGENTS.md]]` include) |
-| `CONVENTIONS.md`                       | Aider and similar CLI agents                            | Agent reads it (explicit first step)              |
-| `.cody/instructions.md`                | Sourcegraph Cody                                        | Agent reads it (explicit first step)              |
-| `.zed/rules.md`                        | Zed AI assistant                                        | Agent reads it (explicit first step)              |
-| `.openai/instructions.md`              | OpenAI tooling                                          | Agent reads it (explicit first step)              |
-| `.ai/instructions.md`                  | Generic `.ai/` entry point                              | Agent reads it (explicit first step)              |
-| `.agent/instructions.md`               | Generic `.agent/` entry point                           | Agent reads it (explicit first step)              |
+| Vendor file                            | Tool                                                                            | How `.agents/AGENTS.md` gets loaded                                              |
+|----------------------------------------|---------------------------------------------------------------------------------|----------------------------------------------------------------------------------|
+| `AGENTS.md` (repository root)          | Codex, OpenCode, Grok Build, Windsurf, Cline, JetBrains Junie, Zed, and similar | Agent reads it (explicit first step)                                             |
+| `GEMINI.md` (repository root)          | Gemini CLI; Antigravity (its successor for individual users)                    | Gemini CLI: automatic (`@.agents/AGENTS.md` import). Antigravity: agent reads it |
+| `.github/copilot-instructions.md`      | GitHub Copilot (VS Code and others)                                             | Agent reads it (explicit first step)                                             |
+| `.claude/CLAUDE.md`                    | Claude Code                                                                     | Automatic (`@../.agents/AGENTS.md` import)                                       |
+| `.cursor/rules/co-governed-a-sdlc.mdc` | Cursor (`alwaysApply` rule)                                                     | Agent reads it (explicit first step)                                             |
+| `.kiro/steering/co-governed-a-sdlc.md` | Kiro (IDE and CLI; successor to Amazon Q Developer)                             | Automatic (`#[[file:.agents/AGENTS.md]]` include)                                |
+
+Aider loads no instruction file by default: start it with `aider --read .agents/AGENTS.md`, or set `read:` in
+`.aider.conf.yml`.
 
 ## Adapter requirements
 
+- **Prefer the root `AGENTS.md`.** Add a vendor file only when the tool does not reliably read `AGENTS.md`, or when its
+  own file does more (e.g., imports the contract or always applies). Remove an adapter when its tool is retired.
 - **Import** `.agents/AGENTS.md` where the tool supports it (e.g., `@path` in Claude Code and Gemini CLI, relative to
   the importing file; `#[[file:path]]` in Kiro steering, relative to the workspace root).
 - **Otherwise**, make reading `.agents/AGENTS.md` the explicit first step of every task.

@@ -13,7 +13,8 @@ failure is identified, the Root Cause Analysis (RCA) must evaluate if the failur
 
 ### Feedback Mechanism
 
-Every Problem Record with a root cause related to agent behavior **MUST** result in at least one of the following:
+When the root cause identifies a governance gap, the Problem Record **MUST** result in at least one of the following;
+otherwise it records why no governance change applies (`.agents/AGENTS.md` → Governance Guardrails):
 
 - A new or updated rule in `.agents/rules/`.
 - A new or updated skill in `.agents/skills/`.

@@ -14,7 +14,7 @@ Threat modeling is a standard governance artifact used to systematically identif
 
 - `TM-NNNN-kebab-case-title.md` (e.g., `TM-0001-orders-api.md`); front matter `id`: `TM-NNNN`.
 - `NNNN` is the next free number on the **shared trunk**, never reused (see
-  `.agents/protocols/multi-human-collaboration.md`).
+  `.agents/protocols/artifact-coordination.md`).
 
 ## Metadata
 

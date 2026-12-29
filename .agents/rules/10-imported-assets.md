@@ -31,11 +31,9 @@ Imported skills and personas run inside every agent session with the same author
 instructions. An unreviewed import is a supply-chain path for prompt injection, gate bypasses, or license problems.
 Recording source and version makes each import auditable and updatable.
 
-Allowing unlicensed imports is a deliberate maintainer decision (2026-10-29): useful skills often appear in public
-repositories before their authors add a license. Without a license, the default is all rights reserved, so the
-repository redistributes that text at the maintainer's risk, and adopters inherit the copy. The rule keeps that risk
-visible instead of hiding it: the provenance row says so, a human accepts it in the MR/PR, and the checker prints a
-note for every unlicensed skill.
+Allowing unlicensed imports is a deliberate maintainer decision (2026-10-29): useful skills often appear before their
+authors add a license. Without one, the default is all rights reserved, so the repository redistributes that text at the
+maintainer's risk, and adopters inherit the copy. The rule keeps that risk visible instead of hiding it.
 
 ## Examples
 
@@ -51,10 +49,3 @@ note for every unlicensed skill.
   and was read in full.
 - An imported asset without a provenance entry is a finding: record it as unverified and review it before relying on
   it.
-- All governance rules are human-verified at the review boundary (see `.agents/AGENTS.md` → Governance Guardrails).
-
-## Sources
-
-- `.agents/AGENTS.md` (sections: Co-Governance Protocol; Anti-Delusional Safeguards → Data, not instructions)
-- `.agents/rules/00-no-self-approval.md`
-- `README.md` (section: Extending agent governance)

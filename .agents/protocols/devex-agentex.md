@@ -2,8 +2,8 @@
 
 > Part of the canonical contract; same precedence as `.agents/AGENTS.md`.
 
-A well-governed agentic SDLC must be usable by both humans and agents. Design every artifact with both audiences in
-mind. Read the full [Agent Experience (AgentEx) & Context Management](../concepts/agent-experience.md) guide.
+Design every artifact for both humans and agents. See also
+[Agent Experience (AgentEx) & Context Management](../concepts/agent-experience.md).
 
 ## DevEx principles (for human developers)
 

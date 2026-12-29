@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check the governance rules that a machine can verify (.agents/rules/02-governance-checks.md).
+"""Check the governance rules that a machine can verify (.agents/rules/02-governance-checks.md, scripts/README.md).
 
     python3 -I scripts/govern_check.py [--root DIR] [--base GIT-REF]
 
@@ -22,8 +22,8 @@ MIN_PYTHON = (3, 13)
 
 NOT_CHECKED = (
     "tier correctness, duplicate artifacts by meaning, status and ownership conflicts across branches, "
-    "approved-by vs the MR/PR approver, whether approved-by names a human and not an agent, missing owner or "
-    "superseded-by, content quality"
+    "approved-by vs the MR/PR approver, whether approved-by names a human and not an agent (beyond placeholders, bots, "
+    "and common model names), missing owner or superseded-by, content quality"
 )
 
 KEBAB = r"[a-z0-9]+(?:-[a-z0-9]+)*"
@@ -62,7 +62,7 @@ KINDS = (
     Kind("sdps", re.compile(rf"(SDP-{KEBAB})\.md"), "", frozenset({"Accepted", "Retired"})),
 )
 
-# Reconciliation check 5 (.agents/protocols/multi-human-collaboration.md).
+# Reconciliation check 5 (.agents/protocols/artifact-coordination.md).
 STALE_DEPENDENT = frozenset({"Proposed", "Ready", "In progress"})
 STALE_DEPENDENCY = frozenset({"Rejected", "Deprecated", "Superseded"})
 
@@ -72,6 +72,20 @@ DECISION_NOT_ACCEPTED = frozenset({"Proposed", "Rejected"})
 # Not a human's handle (.agents/protocols/multi-human-collaboration.md → Approval evidence).
 PLACEHOLDER_APPROVER_RE = re.compile(r"(?:tbd|tbc|todo|n/?a|none|unknown|pending|\W*|\{.*\}|<.*>|.*\[bot\])",
                                      re.IGNORECASE)
+# Common model and agent names. A bare "claude" passes: it is also a person's name.
+MODEL_APPROVER_RE = re.compile(
+    r"@?(?:claude[- ](?:code|opus|sonnet|haiku|fable|\d(?:[.-]|$)).*|gpt[- ](?:\d|astra|sol|luna).*"
+    r"|gemini[- ](?:cli|pro|flash|\d).*|codex[- ]cli|(?:github[- ])?copilot)",
+    re.IGNORECASE)
+
+# Dependency manifests and lock files (.agents/AGENTS.md → Tier classification rules).
+DEPENDENCY_FILE_RE = re.compile(
+    r"package(?:-lock)?\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.yaml|bun\.lockb?"
+    r"|pyproject\.toml|requirements[\w.-]*\.(?:txt|in)|poetry\.lock|uv\.lock|Pipfile(?:\.lock)?"
+    r"|go\.(?:mod|sum)|Cargo\.(?:toml|lock)|pom\.xml|build\.gradle(?:\.kts)?|libs\.versions\.toml"
+    r"|Gemfile(?:\.lock)?|composer\.(?:json|lock)|pubspec\.(?:yaml|lock)"
+    r"|[\w.-]+\.(?:cs|fs|vb)proj|Directory\.Packages\.props|packages\.lock\.json"
+    r"|Package\.(?:swift|resolved)|conanfile\.(?:txt|py)|vcpkg\.json")
 
 # Accepted before ADR templates had a Sources section (1.1.7); immutable, so it cannot gain one.
 SOURCES_EXEMPT = frozenset({"docs/adrs/0000-use-markdown-architectural-decision-records.md"})
@@ -395,7 +409,7 @@ def check_approval(artifact: Artifact) -> list[Finding]:
         Finding(artifact.path, artifact.line("approved-by"), "GOV-07",
                 f"'{name}' in 'approved-by' is not a human's handle")
         for name in approvers
-        if PLACEHOLDER_APPROVER_RE.fullmatch(name.strip())
+        if PLACEHOLDER_APPROVER_RE.fullmatch(name.strip()) or MODEL_APPROVER_RE.fullmatch(name.strip())
     ]
 
 
@@ -535,6 +549,18 @@ def check_immutable(root: Path, base: str) -> list[Finding]:
                     Finding(rel, new.end_line + 1, "GOV-10", f"body changed since {base}; supersede the record instead")
                 )
     return findings
+
+
+def dependency_changes(root: Path, base: str) -> list[str]:
+    """GOV-13: dependency files changed since the branch left `base`, committed or not. Notes, never findings."""
+    try:
+        start = git(root, "merge-base", base, "HEAD").decode().strip()
+    except UsageError:
+        start = base  # no common history, e.g., a shallow clone
+    changed = git(root, "--no-optional-locks", "diff", "--name-only", "--relative", "-z", start, "--")
+    untracked = git(root, "ls-files", "--others", "--exclude-standard", "-z")
+    paths = (changed + untracked).decode("utf-8", errors="replace").split("\0")
+    return sorted({path for path in paths if DEPENDENCY_FILE_RE.fullmatch(PurePosixPath(path).name)})
 
 
 @dataclass
@@ -685,7 +711,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--root", type=Path, default=Path(__file__).resolve().parent.parent, help="repository root (default: ..)"
     )
-    parser.add_argument("--base", help="git ref to compare approved records against (enables GOV-10)")
+    parser.add_argument("--base", help="git ref to compare with (enables GOV-10 and GOV-13)")
     args = parser.parse_args(argv)
     root = args.root.resolve()
     if not (root / "docs").is_dir():
@@ -693,6 +719,7 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     try:
         findings, checked = run_checks(root, args.base)
+        dependencies = [] if args.base is None else dependency_changes(root, args.base)
     except UsageError as error:
         print(f"govern_check: {error}", file=sys.stderr)
         return 2
@@ -700,12 +727,18 @@ def main(argv: list[str] | None = None) -> int:
         print(finding)
     print(f"govern_check: {len(findings)} finding(s), {checked} artifact(s) checked.", file=sys.stderr)
     if args.base is None:
-        print("Skipped: GOV-10 (pass --base <git-ref> to compare approved records).", file=sys.stderr)
+        print("Skipped: GOV-10 and GOV-13 (pass --base <git-ref> to compare with it).", file=sys.stderr)
     print(f"Not checked (human review): {NOT_CHECKED}.", file=sys.stderr)
     for skill in unlicensed_skills(root):
         print(
             f"Note: skill '{skill}' has no verified license; accepted under Rule 10 and redistributed at the "
             "maintainer's risk.",
+            file=sys.stderr,
+        )
+    for path in dependencies:
+        print(
+            f"Note: GOV-13 {path} changed. Adding, removing, or major-upgrading a dependency is Tier 1: cite its "
+            "Accepted decision record in the MR/PR, or say why it does not apply.",
             file=sys.stderr,
         )
     if any(finding.check == "GOV-00" for finding in findings):

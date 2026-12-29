@@ -10,7 +10,7 @@ Use the template:
 
 - `US-NNNN-kebab-case-title.md` (e.g., `US-0001-export-orders-csv.md`); front matter `id`: `US-NNNN`.
 - `NNNN` is the next free number on the **shared trunk**, never reused (see
-  `.agents/protocols/multi-human-collaboration.md`).
+  `.agents/protocols/artifact-coordination.md`).
 
 ### Renumbering of 2026-10-20
 

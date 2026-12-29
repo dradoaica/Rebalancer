@@ -14,7 +14,7 @@ subagents). Covers where each agent does its work and who may write to git.
   commits those changes on the subagent's branch.
 - A subagent's worktree **MUST NOT** be removed until its changes are committed or a human confirms discarding them.
 - The orchestrator **MUST** integrate subagent branches only after resolving contradictions between their outputs (see
-  `.agents/protocols/multi-agent-orchestration.md` → Orchestrator responsibilities) and **MUST NOT** silently merge
+  `.agents/protocols/orchestrator-duties.md` → Orchestrator responsibilities) and **MUST NOT** silently merge
   conflicting outputs.
 - Merging or pushing to any **shared** branch, and opening an MR, remain subject to the human-approval gates in
   `.agents/AGENTS.md` and to all applicable pre-MR checks (full test suite, regression, static analysis, and
@@ -24,9 +24,7 @@ subagents). Covers where each agent does its work and who may write to git.
 ## Rationale
 
 Concurrent agents sharing one working tree overwrite each other and produce non-reproducible merges. Per-agent
-worktrees give isolation; a single committing orchestrator gives one auditable integration point and one place to detect
-and resolve conflicts. This mirrors how a human lead integrates several contributors' branches rather than letting
-everyone push to the same tree.
+worktrees isolate them; a single committer gives one auditable place to detect and resolve conflicts.
 
 ## Examples
 
@@ -40,11 +38,3 @@ everyone push to the same tree.
 - Human reviewer confirms the MR came from an orchestrator-integrated branch, not from subagents writing to a shared
   tree or merging independently.
 - Branch/worktree naming makes per-agent isolation visible in `git worktree list` and branch history.
-- All governance rules are human-verified at the review boundary (see `.agents/AGENTS.md` → Governance Guardrails).
-
-## Sources
-
-- `.agents/protocols/multi-agent-orchestration.md`
-- `.agents/AGENTS.md` (section: Co-Governance Protocol)
-- `.agents/rules/00-no-self-approval.md`
-- Framework improvement incorporating external multi-agent practitioner feedback (2026-10-14).

@@ -9,11 +9,9 @@ The **single canonical entrypoint** for AI agents and humans using agents in thi
 
 - `.agents/AGENTS.md`
 
-If you are configuring a tool/vendor (Copilot, Claude, OpenAI, Gemini, Codex, OpenCode, Windsurf, Cline, JetBrains,
-Amazon Q, Kiro, Grok, Cody, Aider, etc.), use its adapter file (e.g., `.github/copilot-instructions.md`,
-`.windsurfrules`,
-`.clinerules`, `.junie/guidelines.md`, `.amazonq/rules/project-rules.md`, root `AGENTS.md`, or `GEMINI.md`) which defers
-to `.agents/AGENTS.md`.
+Each supported tool reaches it through an adapter file. Most read the root `AGENTS.md`; Claude Code, Gemini CLI,
+Antigravity, GitHub Copilot, Cursor, and Kiro have their own. The full list, including Aider setup, is in
+`.agents/protocols/vendor-adapters.md`.
 
 Use the `docs/initial-product-specs/README.md` to begin.
 
@@ -51,7 +49,7 @@ Git records submodules in **`.gitmodules`** at the repository root. That file is
 - **Change records**: `docs/change-records/`
 - **Problem records**: `docs/problem-records/`
 - **Governance checker** (for humans and agents): `python3 -I scripts/govern_check.py` (Python 3.13+, see
-  `.agents/rules/02-governance-checks.md`); tests: `python3 -I -m unittest discover -s scripts/tests`;
+  `scripts/README.md`); tests: `python3 -I -m unittest discover -s scripts/tests`;
   CI on GitHub: `.github/workflows/govern-check.yml`
 
 ## Extending agent governance
@@ -59,10 +57,11 @@ Git records submodules in **`.gitmodules`** at the repository root. That file is
 Add personas, rules, skills, commands, tools, and similar assets from community lists, for example:
 
 - [DietrichGebert/ponytail](https://github.com/DietrichGebert/ponytail)
+- [unclebob/ub-mode](https://github.com/unclebob/ub-mode)
 - [github/awesome-copilot](https://github.com/github/awesome-copilot)
 - [affaan-m/ECC](https://github.com/affaan-m/ECC)
 - [mattpocock/skills](https://github.com/mattpocock/skills)
-- [addyosmani/agent-skills](http://github.com/addyosmani/agent-skills)
+- [addyosmani/agent-skills](https://github.com/addyosmani/agent-skills)
 - [wshobson/agents](https://github.com/wshobson/agents)
 - [hesreallyhim/awesome-claude-code](https://github.com/hesreallyhim/awesome-claude-code)
 - [PatrickJS/awesome-cursorrules](https://github.com/PatrickJS/awesome-cursorrules)

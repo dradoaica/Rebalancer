@@ -12,7 +12,7 @@ must surface the conflict and refuse to silently violate the rule.
     - **Rule statements** ("MUST / MUST NOT / SHOULD")
     - **Rationale** (short)
     - **Examples** (one good / one bad)
-    - **Enforcement** (how to detect/confirm)
+    - **Enforcement** (how to detect/confirm; a human verifies every rule at the review boundary)
 
 ## Precedence
 

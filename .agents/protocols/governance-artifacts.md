@@ -4,8 +4,8 @@
 
 ## Governance decision tree (what to draft when)
 
-If the required governance artifact is missing, **you** draft it (under the matching persona). If the human asked for
-work, follow this decision tree. More than one answer can be yes; draft every artifact that applies:
+If a required artifact is missing, **you** draft it under the matching persona. More than one answer can be yes; draft
+every artifact that applies:
 
 - **Is this a new or changed decision that is expensive to reverse?**
     - Yes → **Draft a decision record** (typically an ADR) in `docs/adrs/` (blocking gate).
@@ -31,8 +31,7 @@ When in doubt between decision record vs. change record:
 
 ## Artifact ownership (personas)
 
-Agents **author drafts**; humans **review and approve** when a gate requires it. Use the persona files in
-`.agents/agents/` for role-specific constraints. Typical mapping:
+Use the persona files in `.agents/agents/` for role-specific constraints.
 
 | Persona (file in `.agents/agents/`)                                         | Primary artifacts to draft                                                                                           |
 |-----------------------------------------------------------------------------|----------------------------------------------------------------------------------------------------------------------|
@@ -45,3 +44,16 @@ Agents **author drafts**; humans **review and approve** when a gate requires it.
 | `independent-reviewer.md`                                                   | Review findings only (`.agents/protocols/pre-mr-gate.md` → Independent review); no artifacts                         |
 
 If a persona file is empty, still follow this table and `.agents/AGENTS.md` until the persona is filled in.
+
+## Changes to the framework itself
+
+This applies only in the repository that **publishes** the framework (see `CONTRIBUTING.md`). There, `docs/` holds
+templates for adopters, so a framework decision record or story would be copied into every adopting repository.
+
+- An **issue** replaces the decision record (Tier 1) or story (Tier 2). It states the problem, the proposed change, the
+  options considered, and the existing statements it affects.
+- The human maintainer accepts it **before** implementation, in the issue or explicitly in the session. The MR/PR
+  description links the issue or records the in-session approval, and `Sources` cites it.
+- Every other gate still applies, including the tier statement, the pre-MR gate, and no self-approval.
+
+An adopting repository that changes its own copy of the framework uses the normal decision records and stories.

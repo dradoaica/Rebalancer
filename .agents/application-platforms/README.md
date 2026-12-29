@@ -12,10 +12,9 @@ configuration, read the relevant platform folder.
 
 - Document: required services, networking, identity, secrets handling, scaling, and observability hooks.
 - Keep platform docs separate from **runtime** toolchain docs (see `../application-runtimes/`).
-- An empty subdirectory means **no written standard yet** and is **not applicable**: ignore it unless the task's
-  change targets that platform. Then follow the approved specs and the existing configuration's conventions, never
-  assume platform defaults without human confirmation, note the gap once in your summary, and draft standards only
-  when the human asks.
+- A missing or empty subdirectory means **no written standard yet**. If the task's change targets that platform, follow
+  the approved specs and the existing configuration's conventions, never assume platform defaults without human
+  confirmation, note the gap once in your summary, and draft standards only when the human asks.
 
 ## Authority
 

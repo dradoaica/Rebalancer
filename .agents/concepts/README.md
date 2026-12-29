@@ -21,7 +21,3 @@ before producing any artifact that depends on it.**
   minimal artifact with human approval.
 - ITIL paths under `docs/` must exist before treating those processes as live; see `.agents/AGENTS.md` for bootstrap
   guidance.
-
-## Upstream
-
-`.agents/AGENTS.md` describes how concepts relate to skills, rules, commands, and tools.
