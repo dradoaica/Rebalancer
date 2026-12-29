@@ -86,7 +86,7 @@ One row per release. The README lists the same releases for users, with their re
 | [CR-0017](change-records/CR-0017-release-6-1-0.md)                              | **Implemented** (6.1.0, `d604416`); [release notes](release-notes/6.1.0.md)                                                       | ADR-0038, ADR-0039, ADR-0040, ADR-0041, ADR-0042, PRB-0010, PRB-0011, TM-0001 rev 4                             |
 | [CR-0018](change-records/CR-0018-release-7-0-0.md)                              | **Implemented** (7.0.0, `dd2015d`); [release notes](release-notes/7.0.0.md), [migration guide](release-notes/migrating-to-7.0.md) | ADR-0044, ADR-0045, ADR-0046, ADR-0047, ADR-0048, PRB-0013, TM-0003 rev 8                                       |
 | [CR-0019](change-records/CR-0019-release-7-0-1.md)                              | **Implemented** (7.0.1, `d20f4f7`); [release notes](release-notes/7.0.1.md)                                                       | Dependency updates on the .NET 10 line (ADR-0033, ADR-0025); no API, behavior or data change                    |
-| [CR-0020](change-records/CR-0020-release-7-1-0.md)                              | Approved (7.1.0); [release notes](release-notes/7.1.0.md)                                                                         | ADR-0049, ADR-0050, PRB-0014, PRB-0015, PRB-0016, PRB-0017, PRB-0018, PRB-0019, PRB-0020, PRB-0021              |
+| [CR-0020](change-records/CR-0020-release-7-1-0.md)                              | **Implemented** (7.1.0, `e63b7d7`); [release notes](release-notes/7.1.0.md)                                                       | ADR-0049, ADR-0050, PRB-0014, PRB-0015, PRB-0016, PRB-0017, PRB-0018, PRB-0019, PRB-0020, PRB-0021              |
 
 ### Problem records
 

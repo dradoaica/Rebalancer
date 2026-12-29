@@ -42,10 +42,10 @@ A follower read the status when it set its watch, but did not act on it. At its 
 
 ## Corrective actions
 
-| Action                                                                     | Owner     | Status              |
-|----------------------------------------------------------------------------|-----------|---------------------|
-| A follower that finds a stop pending when it sets its watch responds to it | dradoaica | Done (`agent/v7.1`) |
-| Release in 7.1.0 with its change record                                    | dradoaica | Open (CR-0020)      |
+| Action                                                                     | Owner     | Status                |
+|----------------------------------------------------------------------------|-----------|-----------------------|
+| A follower that finds a stop pending when it sets its watch responds to it | dradoaica | Done (`agent/v7.1`)   |
+| Release in 7.1.0 with its change record                                    | dradoaica | Done (7.1.0, CR-0020) |
 
 ## Preventive measures
 
@@ -60,7 +60,7 @@ Before 7.1: start or stop any node of the group; the next rebalance reaches ever
 
 ## Closure
 
-Open until 7.1.0 is released and dradoaica reviews the closure.
+Released in 7.1.0 on 2026-12-29 (CR-0020). Open until dradoaica reviews the closure.
 
 ## Sources
 

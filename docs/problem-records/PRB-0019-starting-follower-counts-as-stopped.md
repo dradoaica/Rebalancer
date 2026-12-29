@@ -45,10 +45,10 @@ The znode says "stopped" but not for which rebalance, and the follower withdrew 
 
 ## Corrective actions
 
-| Action                                                                                                           | Owner     | Status              |
-|------------------------------------------------------------------------------------------------------------------|-----------|---------------------|
-| A follower withdraws its "stopped" znode, checks that the status is unchanged, and only then starts its handlers | dradoaica | Done (`agent/v7.1`) |
-| Release in 7.1.0 with its change record                                                                          | dradoaica | Open (CR-0020)      |
+| Action                                                                                                           | Owner     | Status                |
+|------------------------------------------------------------------------------------------------------------------|-----------|-----------------------|
+| A follower withdraws its "stopped" znode, checks that the status is unchanged, and only then starts its handlers | dradoaica | Done (`agent/v7.1`)   |
+| Release in 7.1.0 with its change record                                                                          | dradoaica | Done (7.1.0, CR-0020) |
 
 ## Preventive measures
 
@@ -63,7 +63,7 @@ Before 7.1: use the resource-barrier mode, which has a barrier for each resource
 
 ## Closure
 
-Open until 7.1.0 is released and dradoaica reviews the closure.
+Released in 7.1.0 on 2026-12-29 (CR-0020). Open until dradoaica reviews the closure.
 
 ## Sources
 

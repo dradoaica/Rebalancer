@@ -42,10 +42,10 @@ The suspension belongs to `ResourceManager`, which outlives the role, but only t
 
 ## Corrective actions
 
-| Action                                                                                                                                                                                                     | Owner     | Status              |
-|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|-----------|---------------------|
-| A new role ends the suspension before it sets its first watch. The previous role has stopped its handlers by then, and the first watch needs a connection, so the new role hears of every later disconnect | dradoaica | Done (`agent/v7.1`) |
-| Release in 7.1.0 with its change record                                                                                                                                                                    | dradoaica | Open (CR-0020)      |
+| Action                                                                                                                                                                                                     | Owner     | Status                |
+|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|-----------|-----------------------|
+| A new role ends the suspension before it sets its first watch. The previous role has stopped its handlers by then, and the first watch needs a connection, so the new role hears of every later disconnect | dradoaica | Done (`agent/v7.1`)   |
+| Release in 7.1.0 with its change record                                                                                                                                                                    | dradoaica | Done (7.1.0, CR-0020) |
 
 ## Preventive measures
 
@@ -60,7 +60,7 @@ Before 7.1: restart the client that logs the postponed start.
 
 ## Closure
 
-Open until 7.1.0 is released and dradoaica reviews the closure.
+Released in 7.1.0 on 2026-12-29 (CR-0020). Open until dradoaica reviews the closure.
 
 ## Sources
 

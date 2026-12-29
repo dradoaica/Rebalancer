@@ -41,10 +41,10 @@ Creating a sequential znode cannot simply be repeated: each try makes a new name
 
 ## Corrective actions
 
-| Action                                                                                 | Owner     | Status              |
-|----------------------------------------------------------------------------------------|-----------|---------------------|
-| After a retried create, the client deletes every other client znode of its own session | dradoaica | Done (`agent/v7.1`) |
-| Release in 7.1.0 with its change record                                                | dradoaica | Open (CR-0020)      |
+| Action                                                                                 | Owner     | Status                |
+|----------------------------------------------------------------------------------------|-----------|-----------------------|
+| After a retried create, the client deletes every other client znode of its own session | dradoaica | Done (`agent/v7.1`)   |
+| Release in 7.1.0 with its change record                                                | dradoaica | Done (7.1.0, CR-0020) |
 
 ## Preventive measures
 
@@ -59,7 +59,7 @@ Before 7.1: restart the node that owns the extra znode.
 
 ## Closure
 
-Open until 7.1.0 is released and dradoaica reviews the closure.
+Released in 7.1.0 on 2026-12-29 (CR-0020). Open until dradoaica reviews the closure.
 
 ## Sources
 

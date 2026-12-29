@@ -41,10 +41,10 @@ Calling `RebalancerClient.StartAsync` on a started client was refused by the pro
 
 ## Corrective actions
 
-| Action                                                                                       | Owner     | Status              |
-|----------------------------------------------------------------------------------------------|-----------|---------------------|
-| The client refuses a second start before it changes anything; a failed start can be repeated | dradoaica | Done (`agent/v7.1`) |
-| Release in 7.1.0 with its change record                                                      | dradoaica | Open (CR-0020)      |
+| Action                                                                                       | Owner     | Status                |
+|----------------------------------------------------------------------------------------------|-----------|-----------------------|
+| The client refuses a second start before it changes anything; a failed start can be repeated | dradoaica | Done (`agent/v7.1`)   |
+| Release in 7.1.0 with its change record                                                      | dradoaica | Done (7.1.0, CR-0020) |
 
 ## Preventive measures
 
@@ -59,7 +59,7 @@ Before 7.1: call `StartAsync` once per client, and create a new client after a f
 
 ## Closure
 
-Open until 7.1.0 is released and dradoaica reviews the closure.
+Released in 7.1.0 on 2026-12-29 (CR-0020). Open until dradoaica reviews the closure.
 
 ## Sources
 

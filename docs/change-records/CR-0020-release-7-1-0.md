@@ -1,6 +1,6 @@
 ---
 id: CR-0020
-status: Approved
+status: Implemented
 date: 2026-12-29
 owner: "dradoaica"
 approved-by: [ "dradoaica" ]
@@ -130,6 +130,21 @@ Release notes `docs/release-notes/7.1.0.md` on the GitHub release.
 ## Post-implementation
 
 To be filled in after the release.
+
+Filled in on 2026-12-29, after the release:
+
+- **Actual outcome (2026-12-29 UTC):**
+    - dradoaica squash-merged `agent/v7.1` into `main` as `e63b7d7` (its tree identical to the branch's commit `d035490`, no CI-skip marker; no pull request) and pushed it. The push started "Tests" and "govern-check"; both succeeded.
+    - "Tests" on `e63b7d7`, 16:34:05–16:56:05 UTC (https://github.com/dradoaica/Rebalancer/actions/runs/52564954651): unit tests 202/202, "No vulnerable packages.", integration tests without ZooKeeper 132/132 in 19.8 min; `zookeeper-smoke` 19/19 in 48.7 s.
+    - dradoaica published the GitHub release `v7.1.0` on `e63b7d7afb2b7f0b4f3ed9c7d4395fad933d95cf`, 16:57:25 UTC (https://github.com/dradoaica/Rebalancer/releases/tag/v7.1.0). "Release Packages" ran on the `release` event (https://github.com/dradoaica/Rebalancer/actions/runs/52569260361) and succeeded: `version` 16:57:34–16:57:40 UTC; `tests / tests` 16:57:53–17:19:47 and `tests / zookeeper-smoke` 16:57:47–16:59:12; `release` 17:19:54–17:20:36, which packed the eight packages at 7.1.0 and pushed each to GitHub Packages ("Your package was pushed." eight times). GitHub Packages lists 7.1.0 for all eight.
+    - Both validation checks are met.
+- **Deviations:** none from the plan. No pull request, as for 7.0.1.
+- **Follow-ups:**
+    - Status set to Implemented, confirmed by dradoaica (in session 2026-12-29).
+    - PRB-0014 to PRB-0021 wait for dradoaica's closure review.
+    - A slow start handler on SQL Server, PostgreSQL and Redis (item 4 of ADR-0049): a new decision record if wanted.
+    - `Microsoft.Data.SqlClient` 8.0, `Npgsql` 11 and the .NET 11 package line: out of scope; an ADR each if wanted.
+    - Not rehearsed or tested, as accepted: the rollback to 7.0.1, and a group with 7.0 and 7.1 nodes.
 
 ## Sources
 

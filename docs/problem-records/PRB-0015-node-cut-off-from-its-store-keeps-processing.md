@@ -54,7 +54,7 @@ The handlers were stopped only when a store call failed. A hanging call does not
 | Decide when such a node stops (ADR-0049)                                                                                                                                                                                      | dradoaica | Done (accepted by dradoaica, 2026-12-29) |
 | `StoreContact`: the client loop stops the handlers two thirds of the expiry after the last contact                                                                                                                            | dradoaica | Done (`agent/v7.1`)                      |
 | After an error the client always resets its record, and repeats a failed reset, before it takes part again; without that, a follower kept its old record and was never assigned (found in the review of 7.1.0; also in 7.0.1) | dradoaica | Done (`agent/v7.1`)                      |
-| Release in 7.1.0 with its change record                                                                                                                                                                                       | dradoaica | Open (CR-0020)                           |
+| Release in 7.1.0 with its change record                                                                                                                                                                                       | dradoaica | Done (7.1.0, CR-0020)                    |
 
 ## Preventive measures
 
@@ -70,7 +70,7 @@ Before 7.1: an expiry longer than the driver's timeouts. A process that is pause
 
 ## Closure
 
-Open until 7.1.0 is released and dradoaica reviews the closure.
+Released in 7.1.0 on 2026-12-29 (CR-0020). Open until dradoaica reviews the closure.
 
 ## Sources
 
