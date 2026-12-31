@@ -1,0 +1,56 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "permissions": {
+    "allow": [
+      "Bash(python3 -I scripts/govern_check.py)",
+      "Bash(python3 -I scripts/govern_check.py *)",
+      "Bash(git status)",
+      "Bash(git diff --stat)"
+    ],
+    "ask": [
+      "Bash(git push*)",
+      "Bash(git rebase*)",
+      "Bash(git reset --hard*)",
+      "Bash(git clean*)",
+      "Bash(git restore*)",
+      "Bash(git worktree remove*)",
+      "Bash(git branch -d*)",
+      "Bash(git branch -D*)",
+      "Bash(gh pr create*)",
+      "Bash(gh release*)",
+      "Bash(rm -rf*)"
+    ],
+    "deny": [
+      "Bash(gh pr merge*)",
+      "Bash(gh pr review*--approve*)",
+      "Bash(gh pr review* -a*)",
+      "Bash(glab mr merge*)",
+      "Bash(glab mr approve*)"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "f=\"${CLAUDE_PROJECT_DIR:-.}/scripts/agent_hook.py\"; [ -f \"$f\" ] || exit 0; python3 -I \"$f\" guard claude",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "f=\"${CLAUDE_PROJECT_DIR:-.}/scripts/agent_hook.py\"; [ -f \"$f\" ] || exit 0; python3 -I \"$f\" check claude",
+            "timeout": 30
+          }
+        ]
+      }
+    ]
+  }
+}

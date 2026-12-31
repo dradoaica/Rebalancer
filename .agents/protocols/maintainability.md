@@ -33,7 +33,7 @@ All infrastructure, configuration, and deployment automation must satisfy:
   changes. Drift detection is required.
 - **CaC (Configuration as Code):** All environment configuration is declared in version-controlled files or a
   secrets-management system. No hardcoded values. No environment-specific logic in source code.
-- **Runbooks:** Every operational procedure has a written runbook in the repository that a human can follow without AI
+- **Runbooks:** Every operational procedure has a written runbook in `docs/runbooks/` that a human can follow without AI
   assistance.
 - **No magic:** If an automated process has a non-obvious dependency or ordering requirement, it must be documented
   inline and tested.

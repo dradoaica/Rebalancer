@@ -27,6 +27,13 @@ depends-on: [ ]             # identifiers, e.g., [ADR-0003, SDP-orders]
 1. {Testable criterion}
 2. {Testable criterion}
 
+## Test plan
+
+| Criterion | How it is tested (unit, contract, end-to-end, or manual) | Where / by whom                               |
+|-----------|----------------------------------------------------------|-----------------------------------------------|
+| 1         | {level, and the failure case it also covers}             | {test path, or the person for a manual check} |
+| 2         | {level, and the failure case it also covers}             | {test path, or the person for a manual check} |
+
 ## Non-goals
 
 - {What this story explicitly does not cover}
@@ -44,14 +51,15 @@ depends-on: [ ]             # identifiers, e.g., [ADR-0003, SDP-orders]
 
 - [ ] Governing ADR referenced and `Accepted` on the shared trunk (or marked "N/A - non-architectural")
 - [ ] Acceptance criteria are testable, unambiguous, and numbered
+- [ ] The test plan covers every acceptance criterion
 - [ ] Security & compliance considerations addressed
 - [ ] Dependencies and non-goals are explicitly identified
 
 ## Definition of done
 
 - [ ] Acceptance criteria met
-- [ ] Tests / checks agreed with a team
-- [ ] Docs / runbooks updated if needed
+- [ ] Every check in the test plan passes
+- [ ] Docs and runbooks (`docs/runbooks/`) updated if needed
 - [ ] Traceable to change record (if released) - `docs/change-records/…`
 
 ## Sources

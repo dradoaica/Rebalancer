@@ -13,18 +13,19 @@ persona applies and adopt its constraints.
 
 ## Front matter (subagent settings)
 
-Claude Code loads these files as subagents through the symlink `.claude/agents` → `.agents/agents`. The front matter
-holds only settings, never governance; a tool that does not load it uses `model-class` and ignores the rest:
+The front matter holds only settings, never governance. A tool that does not load it uses `model-class` and ignores the
+rest.
 
 - `name` (the file name without `.md`) and `description` are required.
-- `model-class` is the vendor-neutral default and applies to every tool. Map it to your vendor's model with
+- `model-class` is the vendor-neutral minimum. Map it to your vendor's model with
   `.agents/protocols/orchestrator-duties.md` → Model assignment, and use a higher class when the tier needs it.
-- `model` and `effort` are the Claude Code form of that default, because its `model` field takes one value. Do not add
-  other vendors' model names here. Other tools that read `.claude/agents` may not know `opus` or `sonnet`: there, set
-  the model at dispatch from `model-class`.
-- `tools` or `disallowedTools` limit what the persona can do: the independent reviewer is read-only, and no persona
-  starts its own subagents.
+- `model`, `effort`, and `tools`/`disallowedTools` are for Claude Code, which loads these files through the symlink
+  `.claude/agents`. Do not add other vendors' model names.
+- The independent reviewer is read-only, and only the orchestrator starts subagents.
 - `orchestrator.md` has no front matter on purpose: the main session is the orchestrator, not a subagent.
+
+Kiro uses wrappers (`.kiro/agents/README.md`). Cursor overrides one persona (`.agents/protocols/vendor-adapters.md` →
+Cursor and Grok Build).
 
 ## Canonical reference
 

@@ -1,17 +1,16 @@
 ---
-description: Co-governed agentic SDLC (Software Development Life Cycle) - canonical instructions for this repo
+description: Co-governed agentic SDLC (Software Development Life Cycle) - adapter for Cursor / Grok Build
 alwaysApply: true
 ---
 
-# Canonical standard for this repository
+# Cursor and Grok Build (adapter)
 
-All AI-assisted work here must follow `.agents/AGENTS.md`. Treat that file as the single source of truth for
-gates, artifacts, traceability, allowed tools, and co-governance.
+The contract is the root `AGENTS.md` (a symlink to `.agents/AGENTS.md`), which this tool loads itself. If its text is
+not in your context, read `.agents/AGENTS.md` in full before any task. If anything conflicts with it, the contract wins.
 
-This Cursor rule is an **adapter only**: it may add IDE-specific mechanics (for example how to invoke tools or
-apply project rules). It must **not** contradict `.agents/AGENTS.md`. If anything conflicts, defer to
-`.agents/AGENTS.md` and tell the human about the mismatch.
-
-Before any task, read `.agents/AGENTS.md` in full (this rule does not load it automatically), then the
-`.agents/protocols/` files whose triggers apply, then personas in `.agents/agents/` and concepts in `.agents/concepts/`
-as the task requires.
+- Before acting, read the `.agents/protocols/` and `.agents/rules/` files whose triggers apply. They are not loaded.
+- **Independent review:** start the `independent-reviewer` subagent, and pick a different model of the required class.
+- **Worktrees:** give every concurrent writer its own, from an explicit base (Rule 01). In the terminal app pass
+  `--ref <base>`: plain `grok -w` starts from your current `HEAD` and includes uncommitted changes.
+- Hooks block approvals and merges and run the governance checker. They are guardrails, not permission: a command that
+  gets past a hook is still forbidden if the contract forbids it.

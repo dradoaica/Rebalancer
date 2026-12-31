@@ -76,4 +76,4 @@ depends-on: [ ]             # identifiers, e.g., [CR-0007, ADR-0003]
 ## Sources
 
 - Change records: `docs/change-records/…`
-- SDPs / runbooks: `docs/sdps/…`
+- SDPs / runbooks: `docs/sdps/…`, `docs/runbooks/…`

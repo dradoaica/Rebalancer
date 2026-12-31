@@ -11,7 +11,6 @@ text rule disagree, the text wins and the script is the bug.
 """
 
 import argparse
-import fnmatch
 import re
 import subprocess
 import sys
@@ -22,7 +21,7 @@ MIN_PYTHON = (3, 13)
 
 NOT_CHECKED = (
     "tier correctness, duplicate artifacts by meaning, status and ownership conflicts across branches, "
-    "approved-by vs the MR/PR approver, whether approved-by names a human and not an agent (beyond placeholders, bots, "
+    "changes to approved stories, threat models, and SDPs, approved-by vs the MR/PR approver, whether approved-by names a human and not an agent (beyond placeholders, bots, "
     "and common model names), missing owner or superseded-by, content quality"
 )
 
@@ -75,8 +74,11 @@ PLACEHOLDER_APPROVER_RE = re.compile(r"(?:tbd|tbc|todo|n/?a|none|unknown|pending
 # Common model and agent names. A bare "claude" passes: it is also a person's name.
 MODEL_APPROVER_RE = re.compile(
     r"@?(?:claude[- ](?:code|opus|sonnet|haiku|fable|\d(?:[.-]|$)).*|gpt[- ](?:\d|astra|sol|luna).*"
-    r"|gemini[- ](?:cli|pro|flash|\d).*|codex[- ]cli|(?:github[- ])?copilot)",
+    r"|gemini[- ](?:cli|pro|flash|neon|helium|carbon|hydrogen|argon|\d).*|codex[- ]cli|(?:github[- ])?copilot)",
     re.IGNORECASE)
+
+# Optional: the only handles that may approve, one per line (.agents/protocols/multi-human-collaboration.md).
+APPROVERS_FILE = ".agents/approvers"
 
 # Dependency manifests and lock files (.agents/AGENTS.md → Tier classification rules).
 DEPENDENCY_FILE_RE = re.compile(
@@ -227,6 +229,7 @@ class Schema:
     keys: list[str]
     list_keys: set[str]
     statuses: set[str]
+    placeholders: set[str] = field(default_factory=set)  # e.g., "{Testable criterion}", as the templates spell them
 
 
 @dataclass
@@ -261,17 +264,20 @@ def load_schema(folder: Path) -> Schema | None:
     templates = sorted(path for path in folder.glob("*.md") if is_template(path.name))
     if not templates:
         return None
-    key_sets, list_keys, statuses = [], set(), set()
+    key_sets, list_keys, statuses, placeholders = [], set(), set(), set()
     for template in templates:
-        front, _ = parse_document(read_text(template))
+        front, body = parse_document(read_text(template))
         if front is None:
             raise ParseError(1, f"template {template.name} has no front matter")
         key_sets.append(list(front.values))
+        placeholders |= {match for _, text in body for match in PLACEHOLDER_RE.findall(text)}
+        placeholders |= {value for value in front.values.values()
+                         if isinstance(value, str) and PLACEHOLDER_RE.fullmatch(value)}
         list_keys |= {key for key, value in front.values.items() if isinstance(value, list)}
         if "|" in front.comments.get("status", ""):
             statuses |= {status.strip() for status in front.comments["status"].split("|")}
     keys = [key for key in key_sets[0] if all(key in other for other in key_sets[1:])]
-    return Schema(keys, list_keys, statuses)
+    return Schema(keys, list_keys, statuses, placeholders)
 
 
 def section(body: list[tuple[int, str]], heading: str) -> list[tuple[int, str]]:
@@ -391,7 +397,41 @@ def check_sources(artifact: Artifact, by_path: dict[str, Artifact], root: Path) 
     return findings
 
 
-def check_approval(artifact: Artifact) -> list[Finding]:
+def check_template_text(artifact: Artifact, schema: Schema) -> list[Finding]:
+    """GOV-14: an approved artifact has none of the template's own placeholders left."""
+    if artifact.status not in artifact.kind.approved:
+        return []
+    later = {number for number, _ in section(artifact.body, APPEND_ONLY_SECTION)}  # filled in after the change
+    front = [(artifact.line(key), value) for key, value in artifact.front.values.items() if isinstance(value, str)]
+    return [
+        Finding(artifact.path, number, "GOV-14", f"status '{artifact.status}' but template text is left: {left[0]}")
+        for number, text in front + artifact.body
+        if number not in later and (left := [p for p in PLACEHOLDER_RE.findall(text) if p in schema.placeholders])
+    ]
+
+
+def approved_at(root: Path, base: str, artifact: Artifact) -> bool:
+    try:
+        front, _ = parse_document(decode(git(root, "show", f"{base}:{artifact.path}")))
+    except (UsageError, ParseError):  # not in base, or unreadable there
+        return False
+    return front is not None and front.values.get("status") in artifact.kind.approved
+
+
+def handle(name: str) -> str:
+    return name.strip().removeprefix("@").casefold()
+
+
+def read_approvers(root: Path) -> set[str] | None:
+    """The handles in .agents/approvers, or None if the repository does not use that file."""
+    path = root / APPROVERS_FILE
+    if not path.is_file():
+        return None
+    names = (handle(line.split("#", 1)[0]) for line in read_text(path).splitlines())
+    return {name for name in names if name}
+
+
+def check_approval(artifact: Artifact, allowed: set[str] | None = None) -> list[Finding]:
     """GOV-07 (reconciliation check 8, front-matter half)."""
     if artifact.status not in artifact.kind.approved:
         return []
@@ -410,6 +450,10 @@ def check_approval(artifact: Artifact) -> list[Finding]:
                 f"'{name}' in 'approved-by' is not a human's handle")
         for name in approvers
         if PLACEHOLDER_APPROVER_RE.fullmatch(name.strip()) or MODEL_APPROVER_RE.fullmatch(name.strip())
+    ] + [
+        Finding(artifact.path, artifact.line("approved-by"), "GOV-07", f"'{name}' is not listed in {APPROVERS_FILE}")
+        for name in approvers
+        if allowed is not None and handle(name) not in allowed
     ]
 
 
@@ -496,11 +540,14 @@ def keeps_appended_section(old_body: list[tuple[int, str]], new_body: list[tuple
     return all(any(line == new for new in remaining) for line in old if not PLACEHOLDER_RE.search(line))
 
 
-def check_immutable(root: Path, base: str) -> list[Finding]:
-    """GOV-10: approved ADRs and change records changed only their status fields since `base`."""
+def verify_base(root: Path, base: str) -> None:
     if base.startswith("-"):
         raise UsageError(f"--base must be a git ref, not an option: {base!r}")
     git(root, "rev-parse", "--verify", "--quiet", f"{base}^{{commit}}")
+
+
+def check_immutable(root: Path, base: str) -> list[Finding]:
+    """GOV-10: approved ADRs and change records changed only their status fields since `base`."""
     findings = []
     for kind in (k for k in KINDS if k.folder in IMMUTABLE_FOLDERS):
         listing = git(root, "ls-tree", "-r", "--name-only", "-z", base, "--", f"docs/{kind.folder}")
@@ -566,7 +613,7 @@ def dependency_changes(root: Path, base: str) -> list[str]:
 @dataclass
 class ProvenanceRow:
     line: int
-    patterns: list[str]
+    names: list[str]  # exact: a wildcard would cover skills nobody reviewed
     cells: dict[str, str]
 
 
@@ -618,7 +665,7 @@ def check_skills(root: Path) -> list[Finding]:
     except ParseError as error:
         return [Finding(readme_rel, error.line, "GOV-00", error.message)]
     for skill in skills:
-        matches = [row for row in rows if any(fnmatch.fnmatchcase(skill, pattern) for pattern in row.patterns)]
+        matches = [row for row in rows if skill in row.names]
         if not matches:
             findings.append(
                 Finding(f".agents/skills/{skill}/SKILL.md", 1, "GOV-11", f"no provenance row in {readme_rel}")
@@ -644,7 +691,7 @@ def unlicensed_skills(root: Path) -> list[str]:
         rows = read_provenance(readme) if readme.is_file() else []
     except ParseError:
         return []  # reported as GOV-00 by check_skills
-    return sorted({pattern for row in rows if is_unlicensed(row.cells["license"]) for pattern in row.patterns})
+    return sorted({name for row in rows if is_unlicensed(row.cells["license"]) for name in row.names})
 
 
 # --- Runner ----------------------------------------------------------------------------------------------------------
@@ -652,8 +699,15 @@ def unlicensed_skills(root: Path) -> list[str]:
 
 def run_checks(root: Path, base: str | None = None) -> tuple[list[Finding], int]:
     """Return all findings and the number of artifact files checked."""
+    if base is not None:
+        verify_base(root, base)
     findings: list[Finding] = []
     artifacts: list[Artifact] = []
+    try:
+        approvers = read_approvers(root)
+    except ParseError as error:
+        approvers = None
+        findings.append(Finding(APPROVERS_FILE, error.line, "GOV-00", error.message))
     unparsed_ids: set[str] = set()  # ids implied by the names of files that failed to parse, to avoid cascades
     for kind in KINDS:
         folder = root / "docs" / kind.folder
@@ -685,6 +739,9 @@ def run_checks(root: Path, base: str | None = None) -> tuple[list[Finding], int]
                 continue
             artifact = Artifact(rel, kind, front, body)
             findings += check_schema(artifact, schema) + check_name(artifact)
+            # An approved ADR or change record cannot be edited (GOV-10), so only a new approval is checked.
+            if kind.folder not in IMMUTABLE_FOLDERS or base is not None and not approved_at(root, base, artifact):
+                findings += check_template_text(artifact, schema)
             artifacts.append(artifact)
 
     by_id = {artifact.id: artifact for artifact in artifacts if artifact.id}
@@ -694,7 +751,7 @@ def run_checks(root: Path, base: str | None = None) -> tuple[list[Finding], int]
     for artifact in artifacts:
         findings += check_references(artifact, set(by_id) | unparsed_ids)
         findings += check_sources(artifact, by_path, root)
-        findings += check_approval(artifact)
+        findings += check_approval(artifact, approvers)
         findings += check_stale(artifact, by_id)
         findings += check_story_decisions(artifact, by_id)
     findings += check_skills(root)
@@ -727,7 +784,7 @@ def main(argv: list[str] | None = None) -> int:
         print(finding)
     print(f"govern_check: {len(findings)} finding(s), {checked} artifact(s) checked.", file=sys.stderr)
     if args.base is None:
-        print("Skipped: GOV-10 and GOV-13 (pass --base <git-ref> to compare with it).", file=sys.stderr)
+        print("Skipped: GOV-10, GOV-13, and GOV-14 for ADRs and change records (pass --base <git-ref>).", file=sys.stderr)
     print(f"Not checked (human review): {NOT_CHECKED}.", file=sys.stderr)
     for skill in unlicensed_skills(root):
         print(

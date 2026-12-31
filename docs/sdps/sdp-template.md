@@ -54,7 +54,7 @@ depends-on: [ ]             # identifiers, e.g., [ADR-0003, TM-0002]
 
 ## Operations
 
-- **Runbooks:** {paths or "to be created"}
+- **Runbooks:** {paths in `docs/runbooks/`, or "to be created"}
 - **Monitoring & alerting:** {metrics, dashboards, on-call}
 - **Capacity & scaling:** {…}
 

@@ -22,6 +22,8 @@ artifacts, the reconciliation checks, and merge conflicts.
   takes effect only once merged into the shared trunk via a human-approved MR/PR. Elsewhere, it is a proposal.
 - A Tier 1 decision record therefore merges in its **own MR/PR before** the implementation that depends on it;
   implementation branches then rebase onto the shared trunk.
+- An artifact **MUST NOT** get a binding status while it still contains text its template marks in braces (e.g.,
+  `{Testable criterion}`): replace it, or remove the optional section.
 - Agents **MUST NOT** treat an artifact as approved because it is approved on a local or feature branch.
 
 ## Approval evidence
@@ -31,6 +33,9 @@ artifacts, the reconciliation checks, and merge conflicts.
 - Teams **should** enforce this with path-scoped required reviewers where the platform supports it (e.g.,
   `CODEOWNERS` on GitHub/GitLab, required reviewers by path on Azure DevOps); otherwise the reviewer verifies it.
 - `approved-by` names a human's handle: never a placeholder (`TBD`), a bot account, or a model.
+- Teams **should** list the humans who may approve in `.agents/approvers`: one handle per line, `#` for comments. The
+  checker then rejects every other name (GOV-07). Keep people who left, because their past approvals stay valid. Agents
+  **MUST NOT** add a name on their own initiative.
 - Agents never fill in `approved-by` on their own initiative; they may only record a human's explicit, in-session
   approval, naming that human. They report binding statuses that lack it.
 

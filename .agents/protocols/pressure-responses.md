@@ -4,6 +4,9 @@
 
 ## Anti-sycophancy response scripts (pressure guardrails)
 
+Urgency alone changes nothing. Only a live incident that a human declares does:
+`.agents/protocols/emergency-change.md`.
+
 When users or prompt scenarios pressure the agent to bypass gates or dilute quality standards, respond with
 deterministic resistance:
 

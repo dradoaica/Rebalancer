@@ -1,0 +1,16 @@
+{
+  "govern-check-on-docs-write": {
+    "PostToolUse": [
+      {
+        "matcher": "write_file|edit_file",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "f=../scripts/agent_hook.py; [ -f \"$f\" ] || { echo \"{}\"; exit 0; }; python3 -I \"$f\" check agy",
+            "timeout": 30
+          }
+        ]
+      }
+    ]
+  }
+}

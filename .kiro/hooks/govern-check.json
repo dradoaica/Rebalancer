@@ -1,0 +1,16 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "govern-check-on-docs-write",
+      "description": "Run the governance checker after a write or delete in docs/. Silent when clean.",
+      "trigger": "PostToolUse",
+      "matcher": "^(fs_write|fs_append|str_replace|delete_file)$",
+      "action": {
+        "type": "command",
+        "command": "f=scripts/agent_hook.py; [ -f \"$f\" ] || exit 0; python3 -I \"$f\" check kiro"
+      },
+      "timeout": 30
+    }
+  ]
+}

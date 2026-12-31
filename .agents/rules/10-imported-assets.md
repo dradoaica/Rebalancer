@@ -13,7 +13,8 @@ and removing such assets under `.agents/`.
 - The reviewer **MUST** read the full asset before approval. Imported assets are instructions that agents will execute;
   treat them as code, not documentation.
 - Each imported asset **MUST** have a provenance entry in the README of the folder holding it (e.g.,
-  `.agents/skills/README.md`): **source** (URL), **version** (tag or commit), **license**, and **date imported**.
+  `.agents/skills/README.md`) that names the asset exactly, without wildcards: **source** (URL), **version** (tag or
+  commit), **license**, and **date imported**.
 - An asset from a public repository with **no license yet** **MAY** be imported. Its license field **MUST** say so
   (e.g., `None yet (unverified)`), and the human approving the MR/PR **MUST** accept it explicitly in the MR/PR. When
   upstream publishes a license, the asset **MUST** be updated to that version (re-reviewed as below) or removed if the

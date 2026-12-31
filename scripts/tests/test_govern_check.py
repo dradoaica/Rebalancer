@@ -254,6 +254,7 @@ class GovernCheckTest(Fixture):
     def test_gov07_model_name_is_not_an_approver(self) -> None:
         text = (self.root / ADR_PATH).read_text(encoding="utf-8")
         for approver in ("claude-opus", "Claude Opus 5.6", "@claude-code", "claude-3-5-sonnet", "gpt-5", "gemini-cli",
+                         "gemini-neon", "Gemini Helium", "@gemini-carbon", "gemini-hydrogen", "gemini-argon",
                          "copilot"):
             with self.subTest(approver=approver):
                 self.write(ADR_PATH, text.replace('approved-by: [ "alice" ]', f'approved-by: [ "{approver}" ]'))
@@ -274,6 +275,33 @@ class GovernCheckTest(Fixture):
     def test_gov07_binding_status_without_approver(self) -> None:
         self.edit(ADR_PATH, 'approved-by: [ "alice" ]', "approved-by: [ ]")
         self.assertEqual(self.checks(), {"GOV-07"})
+
+    def test_gov07_only_listed_approvers_when_the_list_exists(self) -> None:
+        self.write(".agents/approvers", "# humans only\n@Alice  # maintainer\n")
+        self.assertEqual(self.checks(), set())
+        self.edit(STORY_PATH, 'approved-by: [ "alice" ]', 'approved-by: [ "alice", "kiro" ]')
+        self.assertEqual(self.checks(), {"GOV-07"})
+        self.write(".agents/approvers", "")
+        self.assertEqual(self.checks(), {"GOV-07"})
+
+    def test_gov14_approved_artifact_with_template_text(self) -> None:
+        self.edit(STORY_PATH, "## Sources", "1. {Testable criterion}\n\n## Sources")
+        self.assertEqual(self.checks(), {"GOV-14"})
+        self.edit(STORY_PATH, "status: Ready", "status: Draft")
+        self.assertEqual(self.checks(), set())
+
+    def test_gov14_ignores_braces_that_are_not_template_text(self) -> None:
+        self.edit(STORY_PATH, "## Sources", "1. `GET /orders/{id}` returns the order\n\n## Sources")
+        self.assertEqual(self.checks(), set())
+
+    def test_gov14_untouched_templates_cannot_be_approved(self) -> None:
+        for kind in govern_check.KINDS:
+            schema = govern_check.load_schema(REPO / "docs" / kind.folder)
+            for template in (REPO / "docs" / kind.folder).glob("*-template*.md"):
+                front, body = govern_check.parse_document(template.read_text(encoding="utf-8"))
+                front.values["status"] = min(kind.approved)
+                artifact = govern_check.Artifact(template.name, kind, front, body)
+                self.assertTrue(govern_check.check_template_text(artifact, schema), template.name)
 
     def test_gov08_ready_story_depends_on_rejected_decision(self) -> None:
         self.edit(ADR_PATH, "status: Accepted", "status: Rejected")
@@ -305,6 +333,11 @@ class GovernCheckTest(Fixture):
 
     def test_gov11_skill_without_provenance(self) -> None:
         self.write(".agents/skills/other/SKILL.md", "---\nname: other\n---\n")
+        self.assertEqual(self.checks(), {"GOV-11"})
+
+    def test_gov11_a_wildcard_does_not_cover_a_new_skill(self) -> None:
+        self.edit(".agents/skills/README.md", "| `demo`   |", "| `demo`, `demo-*` |")
+        self.write(".agents/skills/demo-new/SKILL.md", "---\nname: demo-new\n---\n")
         self.assertEqual(self.checks(), {"GOV-11"})
 
     def test_gov11_unlicensed_skill_is_a_note_not_a_finding(self) -> None:
@@ -388,7 +421,8 @@ class BaseComparisonTest(Fixture):
                  "base")
 
     def git(self, *args: str) -> None:
-        subprocess.run(["git", "-C", str(self.root), *args], check=True, capture_output=True)
+        identity = ("-c", "user.name=t", "-c", "user.email=t@example.invalid")  # CI runners have none
+        subprocess.run(["git", "-C", str(self.root), *identity, *args], check=True, capture_output=True)
 
     def test_gov10_body_of_accepted_record_changed(self) -> None:
         self.edit(ADR_PATH, 'Chosen option: "X".', 'Chosen option: "Y".')
@@ -414,6 +448,16 @@ class BaseComparisonTest(Fixture):
     def test_gov10_post_implementation_text_may_not_be_rewritten(self) -> None:
         self.edit(CR_PATH, "- **Actual outcome:** pending", "- **Actual outcome:** done")
         self.assertEqual(self.checks(base="HEAD"), {"GOV-10"})
+
+    def test_gov14_records_are_checked_only_when_newly_approved(self) -> None:
+        text = "## Context and Problem Statement\n\n* {title of option 1}\n\n## Sources"
+        self.write("docs/adrs/0002-cache.md", ADR.replace("ADR-0001", "ADR-0002").replace('"primary datastore"', '"cache"')
+                   .replace("## Sources", text))
+        self.assertEqual(self.checks(), set())
+        self.assertEqual(self.checks(base="HEAD"), {"GOV-14"})
+        self.git("add", "-A")
+        self.git("commit", "-qm", "already approved")
+        self.assertEqual(self.checks(base="HEAD"), set())
 
     def test_gov10_rejects_option_as_ref(self) -> None:
         with self.assertRaises(govern_check.UsageError):
@@ -462,21 +506,6 @@ class DriftTest(unittest.TestCase):
     def test_every_shipped_template_is_recognized(self) -> None:
         for template in REPO.glob("docs/*/*-template*.md"):
             self.assertTrue(govern_check.is_template(template.name), template.name)
-
-    def test_every_persona_has_subagent_settings(self) -> None:
-        for path in (REPO / ".agents/agents").glob("*.md"):
-            text = path.read_text(encoding="utf-8")
-            if path.stem in ("README", "orchestrator"):  # not subagents
-                self.assertFalse(text.startswith("---"), path.name)
-                continue
-            self.assertTrue(text.startswith("---\n"), path.name)
-            front = dict(line.split(": ", 1) for line in text.split("---\n")[1].splitlines())  # has camelCase keys
-            self.assertEqual(front["name"], path.stem)
-            self.assertLessEqual({"description", "model", "effort"}, set(front), path.name)
-            expected_model = {"most-capable": "opus", "standard": "sonnet"}[front["model-class"]]
-            self.assertEqual(front["model"], expected_model, path.name)
-            if path.stem == "independent-reviewer":
-                self.assertEqual(front["tools"], "Read, Grep, Glob")
 
 
 if __name__ == "__main__":

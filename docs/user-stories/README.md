@@ -45,6 +45,7 @@ Copy the front matter from `user-story-template.md` and keep every key.
 
 - Clear **As a / I want / So that**
 - **Testable** acceptance criteria
+- A **test plan** that covers each criterion (there is no separate test-plan document)
 - Explicit **non-goals**
 - **Security & compliance** notes (or "N/A" with rationale)
 - `Sources` links to decision records / SDPs / change records when relevant

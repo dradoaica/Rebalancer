@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "hooks": {
+    "beforeShellExecution": [
+      {
+        "command": "f=\"./scripts/agent_hook.py\"; [ -f \"$f\" ] || exit 0; python3 -I \"$f\" guard cursor",
+        "matcher": "\\b(git|gh|glab)\\b",
+        "timeout": 10
+      }
+    ],
+    "stop": [
+      {
+        "command": "f=\"./scripts/agent_hook.py\"; [ -f \"$f\" ] || exit 0; python3 -I \"$f\" check cursor",
+        "timeout": 30,
+        "loop_limit": 1
+      }
+    ]
+  }
+}

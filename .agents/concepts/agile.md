@@ -38,7 +38,7 @@ Adapt names and cadence to your organization; keep the **intent**:
 
 ## Definition of Ready (DoR) – minimum before "ready to build"
 
-- Story as clear **As a / I want / So that** (or equivalent) and **acceptance criteria**.
+- Story as clear **As a / I want / So that** (or equivalent) and **acceptance criteria**, with a **test plan** for each.
 - Dependencies and **SSDLC phase** are identified (Planning vs. Design vs. Coding, etc.).
 - If the work implies a **durable technical choice**, its **decision record** is `Accepted` on the shared trunk. A
   record that is only `Proposed` keeps the story in `Draft` (Tier 1 gate in `.agents/AGENTS.md`).

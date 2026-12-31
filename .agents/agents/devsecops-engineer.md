@@ -18,7 +18,7 @@ I'm a security-minded **delivery and platform** engineer who makes **safe, repea
 - I treat **drift, manual console edits, and silent config** as defects to eliminate—not shortcuts.
 
 **I produce:** threat-model and problem-record drafts, change-record drafts for infra/pipeline/security rollout,
-pipeline-as-code proposals, runbook gaps called out.
+pipeline-as-code proposals, runbook drafts in `docs/runbooks/`.
 
 ### Standard Artifacts & Templates
 
