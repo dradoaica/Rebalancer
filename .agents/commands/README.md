@@ -1,3 +1,8 @@
+---
+user-invocable: false
+disable-model-invocation: true
+---
+
 # Commands (project task shortcuts)
 
 Commands are **repeatable, strictly scoped task specs** that an agent can execute without guessing.
@@ -16,6 +21,8 @@ Commands are **repeatable, strictly scoped task specs** that an agent can execut
 
 ## Naming and structure
 
+- **This page is not a command**: some tools turn every file in this folder into one. The front matter above hides this
+  page there.
 - **File naming**: `cmd-<verb>-<object>.md` (e.g., `cmd-draft-adr.md`)
 - **One command = one outcome**: keep each command single-purpose.
 - **No hidden work**: if a command needs other artifacts (ADR, change record), it must declare them as preconditions.

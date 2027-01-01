@@ -20,7 +20,8 @@ rest.
 - `model-class` is the vendor-neutral minimum. Map it to your vendor's model with
   `.agents/protocols/orchestrator-duties.md` → Model assignment, and use a higher class when the tier needs it.
 - `model`, `effort`, and `tools`/`disallowedTools` are for Claude Code, which loads these files through the symlink
-  `.claude/agents`. Do not add other vendors' model names.
+  `.claude/agents`. Do not add other vendors' model names. A tool that reads these files but does not know the model
+  name may use the session's model instead, so check it against `model-class` at dispatch.
 - The independent reviewer is read-only, and only the orchestrator starts subagents.
 - `orchestrator.md` has no front matter on purpose: the main session is the orchestrator, not a subagent.
 

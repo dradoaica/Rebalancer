@@ -255,14 +255,15 @@ class GovernCheckTest(Fixture):
         text = (self.root / ADR_PATH).read_text(encoding="utf-8")
         for approver in ("claude-opus", "Claude Opus 5.6", "@claude-code", "claude-3-5-sonnet", "gpt-5", "gemini-cli",
                          "gemini-neon", "Gemini Helium", "@gemini-carbon", "gemini-hydrogen", "gemini-argon",
-                         "copilot"):
+                         "copilot", "Gemini", "Grok 4.7", "grok", "grok-build", "cursor-agent", "AI", "agent",
+                         "dependabot"):
             with self.subTest(approver=approver):
                 self.write(ADR_PATH, text.replace('approved-by: [ "alice" ]', f'approved-by: [ "{approver}" ]'))
                 self.assertEqual(self.checks(), {"GOV-07"})
 
     def test_gov07_person_named_like_a_model_may_approve(self) -> None:
         text = (self.root / ADR_PATH).read_text(encoding="utf-8")
-        for approver in ("claude", "@claude", "claude-monet", "claude75", "claude-75", "gemini-fan"):
+        for approver in ("claude", "@claude", "claude-monet", "claude75", "claude-75", "gemini-fan", "grokker", "aida"):
             with self.subTest(approver=approver):
                 self.write(ADR_PATH, text.replace('approved-by: [ "alice" ]', f'approved-by: [ "{approver}" ]'))
                 self.assertEqual(self.checks(), set())
@@ -433,6 +434,16 @@ class BaseComparisonTest(Fixture):
         self.edit(ADR_PATH, 'approved-by: [ "alice" ]', 'approved-by: [ "alice", "bob" ]')
         self.assertEqual(self.checks(base="HEAD"), set())
 
+    def test_gov10_approved_record_does_not_lose_its_approval(self) -> None:
+        for path, old, new in ((ADR_PATH, "Accepted", "Proposed"), (ADR_PATH, "Accepted", "Rejected"),
+                               (ADR_PATH, "Accepted", "Superseded")):
+            with self.subTest(new=new):
+                text = (self.root / path).read_text(encoding="utf-8")
+                self.write(path, text.replace(f"status: {old}", f"status: {new}"))
+                codes = {finding.check for finding in govern_check.check_immutable(self.root, "HEAD")}
+                self.assertEqual(codes, set() if new == "Superseded" else {"GOV-10"})
+                self.write(path, text)
+
     def test_gov10_deleted_accepted_record(self) -> None:
         (self.root / ADR_PATH).unlink()
         self.assertIn("GOV-10", self.checks(base="HEAD"))
@@ -467,10 +478,12 @@ class BaseComparisonTest(Fixture):
         self.assertEqual(govern_check.dependency_changes(self.root, "HEAD"), [])
         self.write("api/package.json", "{}\n")
         self.write("requirements-dev.txt", "x\n")
+        self.write("requirements/base.txt", "x\n")
+        self.write("setup.py", "x\n")
         self.write("notes.txt", "x\n")
         self.git("add", "api/package.json")
         self.assertEqual(govern_check.dependency_changes(self.root, "HEAD"),
-                         ["api/package.json", "requirements-dev.txt"])
+                         ["api/package.json", "requirements-dev.txt", "requirements/base.txt", "setup.py"])
 
     def test_gov13_is_a_note_not_a_finding(self) -> None:
         self.write("go.mod", "module x\n")

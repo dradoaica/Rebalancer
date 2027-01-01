@@ -22,5 +22,7 @@ must surface the conflict and refuse to silently violate the rule.
 
 ## Rule file conventions
 
+- **Trigger**: every rule file has a row in the table in `.agents/AGENTS.md` → How to use this document, so that tools
+  that do not load this folder still find it.
 - **Naming**: `00-<topic>.md` for core rules, then `10-...`, `20-...` for extensions.
 - **Immutability**: Rules may evolve, but changes must be reviewed like any other governance artifact.

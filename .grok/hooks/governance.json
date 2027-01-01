@@ -6,8 +6,19 @@
         "hooks": [
           {
             "type": "command",
-            "command": "f=\"${GROK_WORKSPACE_ROOT:-.}/scripts/agent_hook.py\"; [ -f \"$f\" ] || exit 0; python3 -I \"$f\" guard grok",
-            "timeout": 5
+            "command": "f=\"${CLAUDE_PROJECT_DIR:-.}/scripts/agent_hook.py\"; [ -f \"$f\" ] || exit 0; python3 -I \"$f\" guard",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "f=\"${CLAUDE_PROJECT_DIR:-.}/scripts/agent_hook.py\"; [ -f \"$f\" ] || exit 0; python3 -I \"$f\" check",
+            "timeout": 30
           }
         ]
       }

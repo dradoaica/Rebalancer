@@ -8,8 +8,10 @@ alwaysApply: true
 The contract is the root `AGENTS.md` (a symlink to `.agents/AGENTS.md`), which this tool loads itself. If its text is
 not in your context, read `.agents/AGENTS.md` in full before any task. If anything conflicts with it, the contract wins.
 
-- Before acting, read the `.agents/protocols/` and `.agents/rules/` files whose triggers apply. They are not loaded.
-- **Independent review:** start the `independent-reviewer` subagent, and pick a different model of the required class.
+- Before acting, read the `.agents/protocols/` and `.agents/rules/` files whose triggers in the contract apply. They are
+  not loaded.
+- **Independent review:** start the `independent-reviewer` subagent on a different model of the required class. If only
+  the author's model is available, use it and say so in the review report.
 - **Worktrees:** give every concurrent writer its own, from an explicit base (Rule 01). In the terminal app pass
   `--ref <base>`: plain `grok -w` starts from your current `HEAD` and includes uncommitted changes.
 - Hooks block approvals and merges and run the governance checker. They are guardrails, not permission: a command that

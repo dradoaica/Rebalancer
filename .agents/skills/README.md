@@ -43,17 +43,16 @@ specific environment rather than assuming it applies across an entire vendor:
 
 | How                                         | Tools                                                                                                                                  |
 |---------------------------------------------|----------------------------------------------------------------------------------------------------------------------------------------|
-| Native: scans `.agents/skills/`             | OpenAI Codex, Gemini CLI, Antigravity, OpenCode, Cursor / Grok Build desktop app, Windsurf (now Devin Desktop), Zed (trusted trees)                              |
+| Native: scans `.agents/skills/`             | OpenAI Codex, Gemini CLI, Antigravity, OpenCode, Cursor / Grok Build (desktop and terminal app), Windsurf (now Devin Desktop), Zed (trusted trees)                              |
 | Surface-specific; verify current support   | GitHub Copilot                                                                                                                         |
 | Symlink `.claude/skills` → `.agents/skills` | Claude Code; also Cline, which reads `.claude/skills/`                                                                                 |
 | Symlink `.kiro/skills` → `.agents/skills`   | Kiro main session (confirmed working; symlink present at `.kiro/skills`)                                                               |
-| Symlink `.grok/skills` → `.agents/skills`   | Grok Build terminal app (`grok`; symlink support is not documented – unverified)                                                                   |
 | Manual (no skill discovery found in docs)   | Aider, JetBrains Junie                                                                                                                 |
 
 When native discovery is unavailable, including for a surface-specific tool where it is not supported, and the human
 names a skill (e.g., `/ub-mode`), read `.agents/skills/<name>/SKILL.md` in full and follow it. On Windows, clone with
 `git config core.symlinks true` (and Developer Mode or admin rights) so the symlink works; otherwise Claude Code,
-Cline, Kiro, and Grok Build fall back to the manual case.
+Cline, and Kiro fall back to the manual case.
 
 ### Provenance of imported skills
 

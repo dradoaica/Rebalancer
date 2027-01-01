@@ -39,11 +39,11 @@ examples, and other vendors' equivalents qualify.
 Example models per class (checked 2026-12-31; examples, not an allowlist). For a vendor not listed, or once a name is
 out of date, use the vendor's equivalent and record it in the handoff:
 
-| Class (`model-class` in persona files) | Anthropic                 | OpenAI    | Google (Gemini)                        |
-|----------------------------------------|---------------------------|-----------|----------------------------------------|
-| Most capable (`most-capable`)          | Claude Opus, Claude Fable | GPT Astra | Gemini Neon, Gemini Carbon, Gemini Argon |
-| Standard (`standard`)                  | Claude Sonnet             | GPT Sol   | Gemini Helium, Gemini Hydrogen         |
-| Small                                  | Claude Haiku              | GPT Luna  | Gemini Helium (low)                    |
+| Class (`model-class` in persona files) | Anthropic                 | OpenAI    | Google (Gemini)                          | xAI               |
+|----------------------------------------|---------------------------|-----------|------------------------------------------|-------------------|
+| Most capable (`most-capable`)          | Claude Opus, Claude Fable | GPT Astra | Gemini Neon, Gemini Carbon, Gemini Argon | Grok 4.7          |
+| Standard (`standard`)                  | Claude Sonnet             | GPT Sol   | Gemini Helium, Gemini Hydrogen           | Grok 4.7 (medium) |
+| Small                                  | Claude Haiku              | GPT Luna  | Gemini Helium (low)                      | Grok 4.7 (low)    |
 
 - **Most capable** is a class, not one model: any model a vendor positions for complex agentic work qualifies. Where a
   vendor has several (Claude Opus and Claude Fable), either meets the minimum; move to the higher one when the first

@@ -69,12 +69,14 @@ STALE_DEPENDENCY = frozenset({"Rejected", "Deprecated", "Superseded"})
 DECISION_NOT_ACCEPTED = frozenset({"Proposed", "Rejected"})
 
 # Not a human's handle (.agents/protocols/multi-human-collaboration.md → Approval evidence).
-PLACEHOLDER_APPROVER_RE = re.compile(r"(?:tbd|tbc|todo|n/?a|none|unknown|pending|\W*|\{.*\}|<.*>|.*\[bot\])",
-                                     re.IGNORECASE)
+PLACEHOLDER_APPROVER_RE = re.compile(
+    r"(?:tbd|tbc|todo|n/?a|none|unknown|pending|ai|(?:ai[- ])?agent|dependabot|\W*|\{.*\}|<.*>|.*\[bot\])",
+    re.IGNORECASE)
 # Common model and agent names. A bare "claude" passes: it is also a person's name.
 MODEL_APPROVER_RE = re.compile(
     r"@?(?:claude[- ](?:code|opus|sonnet|haiku|fable|\d(?:[.-]|$)).*|gpt[- ](?:\d|astra|sol|luna).*"
-    r"|gemini[- ](?:cli|pro|flash|neon|helium|carbon|hydrogen|argon|\d).*|codex[- ]cli|(?:github[- ])?copilot)",
+    r"|gemini(?:[- ](?:cli|pro|flash|neon|helium|carbon|hydrogen|argon|\d).*)?|codex[- ]cli|(?:github[- ])?copilot"
+    r"|grok(?:[- ](?:build|code|\d).*)?|cursor[- ]agent)",
     re.IGNORECASE)
 
 # Optional: the only handles that may approve, one per line (.agents/protocols/multi-human-collaboration.md).
@@ -83,7 +85,9 @@ APPROVERS_FILE = ".agents/approvers"
 # Dependency manifests and lock files (.agents/AGENTS.md → Tier classification rules).
 DEPENDENCY_FILE_RE = re.compile(
     r"package(?:-lock)?\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.yaml|bun\.lockb?"
-    r"|pyproject\.toml|requirements[\w.-]*\.(?:txt|in)|poetry\.lock|uv\.lock|Pipfile(?:\.lock)?"
+    r"|deno\.(?:jsonc?|lock)|mix\.(?:exs|lock)|setup\.(?:py|cfg)|environment\.ya?ml"
+    r"|pyproject\.toml|requirements[\w.-]*\.(?:txt|in)|requirements/[\w.-]+\.(?:txt|in)"
+    r"|poetry\.lock|uv\.lock|Pipfile(?:\.lock)?"
     r"|go\.(?:mod|sum)|Cargo\.(?:toml|lock)|pom\.xml|build\.gradle(?:\.kts)?|libs\.versions\.toml"
     r"|Gemfile(?:\.lock)?|composer\.(?:json|lock)|pubspec\.(?:yaml|lock)"
     r"|[\w.-]+\.(?:cs|fs|vb)proj|Directory\.Packages\.props|packages\.lock\.json"
@@ -547,7 +551,7 @@ def verify_base(root: Path, base: str) -> None:
 
 
 def check_immutable(root: Path, base: str) -> list[Finding]:
-    """GOV-10: approved ADRs and change records changed only their status fields since `base`."""
+    """GOV-10: approved ADRs and change records stay approved and changed only their status fields since `base`."""
     findings = []
     for kind in (k for k in KINDS if k.folder in IMMUTABLE_FOLDERS):
         listing = git(root, "ls-tree", "-r", "--name-only", "-z", base, "--", f"docs/{kind.folder}")
@@ -572,6 +576,13 @@ def check_immutable(root: Path, base: str) -> list[Finding]:
                 continue  # already reported as GOV-00 by the main pass
             if new is None:
                 continue  # already reported as GOV-01
+            status = new.values.get("status")
+            if status not in kind.approved:  # otherwise the next change could rewrite it unnoticed
+                findings.append(
+                    Finding(rel, new.lines.get("status", 1), "GOV-10",
+                            f"status went from '{old.values['status']}' to '{status}' since {base}; an approved record "
+                            "never goes back to an unapproved status")
+                )
             for key in sorted((set(old.values) | set(new.values)) - MUTABLE_KEYS):
                 if old.values.get(key) != new.values.get(key):
                     findings.append(
@@ -607,7 +618,8 @@ def dependency_changes(root: Path, base: str) -> list[str]:
     changed = git(root, "--no-optional-locks", "diff", "--name-only", "--relative", "-z", start, "--")
     untracked = git(root, "ls-files", "--others", "--exclude-standard", "-z")
     paths = (changed + untracked).decode("utf-8", errors="replace").split("\0")
-    return sorted({path for path in paths if DEPENDENCY_FILE_RE.fullmatch(PurePosixPath(path).name)})
+    return sorted({path for path in paths  # the folder matters for requirements/base.txt
+                   if any(DEPENDENCY_FILE_RE.fullmatch("/".join(PurePosixPath(path).parts[-n:])) for n in (1, 2))})
 
 
 @dataclass

@@ -35,7 +35,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "f=\"${CLAUDE_PROJECT_DIR:-.}/scripts/agent_hook.py\"; [ -f \"$f\" ] || exit 0; python3 -I \"$f\" guard claude",
+            "command": "f=\"${CLAUDE_PROJECT_DIR:-.}/scripts/agent_hook.py\"; [ -f \"$f\" ] || exit 0; python3 -I \"$f\" guard",
             "timeout": 10
           }
         ]
@@ -46,7 +46,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "f=\"${CLAUDE_PROJECT_DIR:-.}/scripts/agent_hook.py\"; [ -f \"$f\" ] || exit 0; python3 -I \"$f\" check claude",
+            "command": "f=\"${CLAUDE_PROJECT_DIR:-.}/scripts/agent_hook.py\"; [ -f \"$f\" ] || exit 0; python3 -I \"$f\" check",
             "timeout": 30
           }
         ]

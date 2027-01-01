@@ -1,7 +1,9 @@
-"""Hook entry point for every agent tool: `agent_hook.py guard|check TOOL`, with the tool's hook payload on stdin.
+"""Hook entry point for every agent tool: `agent_hook.py guard|check [TOOL]`, with the hook payload on stdin.
 
     guard   before a shell command: exit 2 blocks an approval or merge (.agents/rules/00-no-self-approval.md)
-    check   after an edit in docs/ (kiro, agy) or at the end of a turn (claude, cursor): returns govern_check findings
+    check   after an edit in docs/ (kiro, agy) or at the end of a turn (other tools): returns govern_check findings
+
+Findings go to stderr with exit code 2. Name a TOOL (cursor, kiro, agy) only if it needs another reply format.
 
 A guard against honest mistakes, not a security boundary: other spellings of a command get past it.
 """
@@ -16,7 +18,10 @@ REPO = Path(__file__).resolve().parent.parent
 ARGS = r"[^;&|\n]*"  # the rest of one shell command
 APPROVAL_RE = re.compile(
     rf"\bgh\b{ARGS}\bpr\s+merge\b|\bgh\b{ARGS}\bpr\s+review\b{ARGS}\s(?:--approve|-a)\b"
-    rf"|\bgh\s+api\b{ARGS}(?:/merge\b|event=[\"']?APPROVE)|\bglab\b{ARGS}\bmr\s+(?:merge|approve)\b")
+    rf"|\bgh\s+api\b{ARGS}(?:/merge\b|event=[\"']?APPROVE)|\bglab\b{ARGS}\bmr\s+(?:merge|approve)\b"
+    rf"|\baz\s+repos\s+pr\s+set-vote\b{ARGS}\s--vote[\s=]+[\"']?approve"
+    rf"|\baz\s+repos\s+pr\s+(?:create|update)\b{ARGS}\s--(?:status[\s=]+[\"']?completed"
+    rf"|auto-complete\b(?![\s=]+[\"']?false))")
 ASK_RE = re.compile(
     rf"\bgit\b{ARGS}\s(?:push|rebase|restore|clean|reset\s+--hard|worktree\s+(?:remove|prune)"
     rf"|branch\s+(?:-[dD]|--delete))\b"
@@ -54,13 +59,25 @@ def edited_root(payload: dict) -> Path | None:
     return next((parent.parent for parent in path.parents if parent.name == "docs"), None)
 
 
-def changed_root() -> Path | None:
-    """The worktree the agent is in, if it has uncommitted changes that the checker covers."""
-    def git(*args: str) -> str:
-        return subprocess.run(["git", *args], capture_output=True, text=True).stdout.strip()
+def git(root: Path | str, *args: str) -> str:
+    """The command's output, or "" if it fails."""
+    return subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True).stdout.strip()
 
-    root = Path(git("rev-parse", "--show-toplevel") or REPO)
-    changed = git("-C", str(root), "status", "--porcelain", "--", "docs", ".agents/skills")
+
+def base_commit(root: Path) -> str:
+    """Where the branch left the shared trunk, else HEAD, else "" (no commit yet)."""
+    for trunk in ("origin/HEAD", "origin/main", "origin/master"):
+        if base := git(root, "merge-base", trunk, "HEAD"):
+            return base
+    return git(root, "rev-parse", "--verify", "--quiet", "HEAD")
+
+
+def changed_root() -> Path | None:
+    """The worktree the agent is in, if its branch or uncommitted work changes files that the checker covers."""
+    root = Path(git(".", "rev-parse", "--show-toplevel") or REPO)
+    covered = ("--", "docs", ".agents/skills")
+    changed = git(root, "status", "--porcelain", *covered) or (
+        (base := base_commit(root)) and git(root, "diff", "--name-only", base, *covered))
     return root if changed and (root / "docs").is_dir() else None
 
 
@@ -70,8 +87,10 @@ def check(payload: dict, tool: str) -> int:
     if not failed and not payload.get("stop_hook_active"):
         root = edited_root(payload) if tool in ("kiro", "agy") else changed_root()
         if root:
-            done = subprocess.run([sys.executable, "-I", str(REPO / "scripts/govern_check.py"), "--root", str(root)],
-                                  capture_output=True, text=True)
+            command = [sys.executable, "-I", str(REPO / "scripts/govern_check.py"), "--root", str(root)]
+            if base := base_commit(root):  # without it, a rewritten Accepted record goes unnoticed
+                command += ["--base", base]
+            done = subprocess.run(command, capture_output=True, text=True)
             if done.returncode:
                 findings = f"govern_check reported findings. Fix them, or tell the human:\n{done.stdout}{done.stderr}"
     if tool == "agy":  # replaces the tool's own output, so keep that
@@ -87,5 +106,5 @@ def check(payload: dict, tool: str) -> int:
 
 
 if __name__ == "__main__":
-    mode, name = sys.argv[1:]
+    mode, name = (*sys.argv[1:], "")[:2]
     sys.exit({"guard": guard, "check": check}[mode](json.load(sys.stdin), name))

@@ -4,7 +4,7 @@
     "beforeShellExecution": [
       {
         "command": "f=\"./scripts/agent_hook.py\"; [ -f \"$f\" ] || exit 0; python3 -I \"$f\" guard cursor",
-        "matcher": "\\b(git|gh|glab)\\b",
+        "matcher": "\\b(git|gh|glab|az)\\b",
         "timeout": 10
       }
     ],

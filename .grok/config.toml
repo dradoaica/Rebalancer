@@ -1,4 +1,6 @@
 # Grok Build terminal app, project scope. Evaluation order: deny > ask > allow. Guardrails, not a security boundary.
+# `allow` only skips the prompt: a command that matches no rule still follows the permission mode. `ask` and `deny` are
+# the controls. Only permissions, MCP servers, and plugins are read from a project's config.toml.
 # See .agents/protocols/vendor-adapters.md -> Cursor and Grok Build.
 [permission]
 allow = [
